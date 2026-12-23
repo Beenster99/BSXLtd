@@ -23,6 +23,10 @@ const SKY_DETAIL: Array[int] = [0, 1, 2, 2]
 
 var environment: Environment
 var sun: DirectionalLight3D
+## The spiral galaxy's faint fill. It has no shadows, so the station dims it for an eye in a
+## room with no sky over it (FILL is its energy under the open sky).
+var fill: DirectionalLight3D
+const FILL := 0.2
 var sky_material: ShaderMaterial
 
 
@@ -78,9 +82,9 @@ func _ready() -> void:
 	sun.look_at_from_position(Vector3.ZERO, -sun_direction.normalized(), Vector3.UP)
 
 	# The spiral galaxy's light: faint and cool, from its side of the sky.
-	var fill := DirectionalLight3D.new()
+	fill = DirectionalLight3D.new()
 	fill.name = "GalaxyLight"
-	fill.light_energy = 0.2
+	fill.light_energy = FILL
 	fill.light_color = Color(0.6, 0.7, 1.0)
 	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	# A faint fill needs no shadows: Core's Graphics gave it a sun's, and the whole yard was

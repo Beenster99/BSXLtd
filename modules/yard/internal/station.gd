@@ -527,6 +527,8 @@ func _process(delta: float) -> void:
 	if _stock_shade_wait <= 0.0:
 		_stock_shade_wait = 0.25
 		_shade_stock()
+	if sky and sky.fill:
+		sky.fill.light_energy = move_toward(sky.fill.light_energy, 0.0 if _shut_in else SpaceSky.FILL, delta * 0.4)
 	if _hint and mover:
 		var h: String = mover.call("hint")
 		_hint.text = h
@@ -534,6 +536,8 @@ func _process(delta: float) -> void:
 
 
 var _stock_shade_wait := 0.0
+## The eye is in a closed room (no sky over it).
+var _shut_in := false
 
 
 ## The sun's shadows of the stores' stock (2.5 million triangles, in each of its shadow maps)
@@ -544,6 +548,7 @@ func _shade_stock() -> void:
 	if cam == null or sky == null or sky.sun == null:
 		return
 	var id := YardLayout.room_at(cam.global_position)
+	_shut_in = id in CLOSED_ROOMS
 	sky.sun.shadow_caster_mask = 0xFFFFFFFF if id == "" or id == "racking" else 0xFFFFFFFF & ~Kit.STOCK_LAYER
 
 

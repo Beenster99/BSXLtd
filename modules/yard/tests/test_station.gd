@@ -78,6 +78,7 @@ func _shadow_cost(station: Node3D) -> void:
 	cam.global_position = YardLayout.ROOMS.crew.box.get_center()
 	station.call("_shade_stock")
 	check(sun.shadow_caster_mask & Kit.STOCK_LAYER == 0, "from the crew room the sun's shadows skip the stock")
+	check(station.get("_shut_in"), "and the galaxy's fill, which has no shadows, goes dark")
 	cam.global_position = YardLayout.ROOMS.racking.box.get_center()
 	station.call("_shade_stock")
 	check(sun.shadow_caster_mask & Kit.STOCK_LAYER != 0, "in the stores hall the stock casts them")
