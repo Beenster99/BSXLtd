@@ -125,6 +125,7 @@ static func make() -> Node3D:
 		plume.rotation.x = PI * 0.5
 		plume.position = (nz[0] as Vector3) + Vector3(0, 0, cone.height * 0.5)
 		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plume.add_to_group("gfx_plume")
 		glow.add_child(plume)
 	return n
 

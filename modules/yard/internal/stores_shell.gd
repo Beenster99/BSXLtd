@@ -203,6 +203,7 @@ func _curtain(centre: Vector3, size: Vector2, yaw: float) -> void:
 ## and narrower than the kit's (68 degrees, whose bounds put some 50 lights on a floor tile).
 func _lamp(k, at: Vector3, drop: float) -> void:
 	var spot: SpotLight3D = k.ceiling_lamp(at, Vector2(2.4, 0.7), 2.4, 1.0)
+	spot.shadow_caster_mask = 0xFFFFFFFF
 	spot.spot_range = drop + 0.5
 	spot.spot_angle = 50.0
 	spot.spot_angle_attenuation = 0.5

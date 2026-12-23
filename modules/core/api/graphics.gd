@@ -103,11 +103,13 @@ func _apply_hdr(win: Window) -> void:
 func apply_viewport() -> void:
 	var vp := get_viewport()
 	var upscaler := int(GraphicsOptions.get_value("upscaler"))
-	var scale := float(GraphicsOptions.get_value("render_scale"))
+	var scale := float(GraphicsOptions.live_value("render_scale"))
 	# In fullscreen, a resolution below the screen's renders the 3D view smaller.
 	var win := get_window()
 	if win.mode != Window.MODE_WINDOWED and win.size.y > 0:
 		scale *= minf(1.0, float(GraphicsOptions.resolution().y) / float(win.size.y))
+	if GraphicsOptions.caps.has("render_scale") and upscaler == 0 and scale < 1.0:
+		upscaler = 2   # the frame rate guard's smaller picture is sharpened back up
 	if upscaler != 0:
 		scale = minf(scale, 1.0)
 	var mode: Viewport.Scaling3DMode = [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR,
@@ -131,7 +133,7 @@ func apply_viewport() -> void:
 	vp.anisotropic_filtering_level = int(GraphicsOptions.get_value("anisotropic")) as Viewport.AnisotropicFiltering
 	vp.mesh_lod_threshold = [8.0, 4.0, 1.0, 0.5][int(GraphicsOptions.get_value("detail"))]
 	vp.use_debanding = true
-	var sh := int(GraphicsOptions.get_value("shadows"))
+	var sh := int(GraphicsOptions.live_value("shadows"))
 	vp.positional_shadow_atlas_size = LAMP_ATLAS[sh]
 	vp.positional_shadow_atlas_16_bits = sh < 4
 	RenderingServer.directional_shadow_atlas_set_size(SUN_ATLAS[sh], sh < 4)
@@ -194,15 +196,15 @@ static func apply_environment(we: WorldEnvironment) -> void:
 	env.glow_enabled = bloom > 0.0
 	env.glow_intensity = float(base["glow"]) * bloom
 	# Ambient occlusion.
-	var ao := int(gs.get_value("ao"))
+	var ao := int(gs.live_value("ao"))
 	env.ssao_enabled = ao > 0
 	if ao > 0:
 		RenderingServer.environment_set_ssao_quality([0, RenderingServer.ENV_SSAO_QUALITY_LOW,
 				RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH,
 				RenderingServer.ENV_SSAO_QUALITY_ULTRA][ao], ao <= 2, 0.5, 2, 50.0, 300.0)
 	# Global illumination.
-	var gi := int(gs.get_value("gi"))
-	var gq := int(gs.get_value("gi_quality"))
+	var gi := int(gs.live_value("gi"))
+	var gq := int(gs.live_value("gi_quality"))
 	env.ssil_enabled = gi == 1 or gi == 3
 	if env.ssil_enabled:
 		RenderingServer.environment_set_ssil_quality([RenderingServer.ENV_SSIL_QUALITY_LOW,
@@ -224,13 +226,13 @@ static func apply_environment(we: WorldEnvironment) -> void:
 				RenderingServer.ENV_SDFGI_CONVERGE_IN_30_FRAMES][gq])
 		RenderingServer.gi_set_use_half_resolution(gq <= 1)
 	# Reflections.
-	var refl := int(gs.get_value("reflections"))
+	var refl := int(gs.live_value("reflections"))
 	env.ssr_enabled = refl > 0
 	if refl > 0:
 		env.ssr_max_steps = [0, 32, 64, 128][refl]
 		RenderingServer.environment_set_ssr_half_size(refl < 2)
 	# Volumetric lighting: thin dust everywhere (lamp beams, sun shafts), plus gas clouds.
-	var vol := int(gs.get_value("volumetrics"))
+	var vol := int(gs.live_value("volumetrics"))
 	env.volumetric_fog_enabled = vol > 0
 	if vol > 0:
 		var dust: float = 0.0001
@@ -273,7 +275,7 @@ static func tune_light(l: Light3D) -> void:
 		l.set_meta("gfx_base", {"shadow": l.shadow_enabled, "fog": l.light_volumetric_fog_energy, "size": l.light_size})
 	var base: Dictionary = l.get_meta("gfx_base")
 	var gs := GraphicsOptions
-	var sh := int(gs.get_value("shadows"))
+	var sh := int(gs.live_value("shadows"))
 	var dd := int(gs.get_value("draw_distance"))
 	var node := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Graphics")
 	var sun_fog: float = float(node.get("sun_fog_energy")) if node else 0.15

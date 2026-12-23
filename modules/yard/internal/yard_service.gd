@@ -75,6 +75,7 @@ func build(workers: Node) -> void:
 		light.light_color = Color(0.5, 0.85, 1.0)
 		light.omni_range = 5.0
 		light.light_energy = 0.0
+		light.set_meta("gfx_no_shadow", true)
 		add_child(light)
 		team.append({"node": e, "job": {}, "stage": "", "t": 0.0, "bay": i % ShipLook.BAYS.size(),
 				"sparks": sparks, "light": light, "from": Vector3.ZERO})

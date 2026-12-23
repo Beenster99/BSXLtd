@@ -555,6 +555,7 @@ func _make_fx(look: Node3D) -> Dictionary:
 	flare.light_color = Color(0.75, 0.85, 1.0)
 	flare.omni_range = 3.5
 	flare.light_energy = 0.0
+	flare.add_to_group("gfx_glint")
 	flare.shadow_enabled = false
 	add_child(flare)
 	var hum := AudioStreamPlayer3D.new()

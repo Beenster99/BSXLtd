@@ -45,11 +45,17 @@ static func build(parent: Node3D, node_name: String, at: Vector3, basis: Basis, 
 		mmi.name = "Panels" if j == 0 else "Panels_%d" % j
 		mmi.multimesh = mm
 		mmi.material_override = l.material
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mmi)
 	# The frame under them: a rail along each row's ends and a spine down the middle.
 	var w := cols * pitch.x
 	var d := rows * pitch.y
 	var dark := _frame_material()
+	# The array's shadow is one flat board's: every cell and busbar of a few hundred panels was
+	# drawn into each of the sun's shadow maps for the same dark rectangle.
+	var board := _bar(root, Vector3(w - gap, 0.03, d - gap), Vector3.ZERO, dark)
+	board.name = "Shade"
+	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	for z: float in [-d * 0.5, d * 0.5]:
 		_bar(root, Vector3(w, 0.08, 0.1), Vector3(0, -0.06, z), dark)
 	_bar(root, Vector3(0.14, 0.14, d), Vector3(0, -0.12, 0), dark)
@@ -72,7 +78,7 @@ static func _frame_material() -> Material:
 	return _frame
 
 
-static func _bar(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
+static func _bar(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = size
@@ -80,3 +86,4 @@ static func _bar(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> v
 	mi.material_override = mat
 	mi.position = at
 	parent.add_child(mi)
+	return mi

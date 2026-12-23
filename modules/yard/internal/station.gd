@@ -186,6 +186,7 @@ func _ready() -> void:
 	if Flags.is_on(YardBus.ROOM_DETAIL):
 		room_detail = RoomDetail.new()
 		room_detail.build(kit, self)
+	kit.occluder()
 	_unshade_closed_rooms()
 	if Flags.is_on(YardBus.DOCK):
 		_build_dock()
@@ -754,8 +755,13 @@ func _build_station() -> void:
 			var lift := 0.001 if id == "quarters" else 0.0
 			k.span(Vector3(b.position.x - 0.095, b.end.y + lift, b.position.z - 0.095), Vector3(b.end.x + 0.095, b.end.y + 0.3 + lift, b.end.z + 0.095), hull)
 			k.slab(Vector3(b.position.x, b.end.y - 0.02, b.position.z), Vector3(b.end.x, b.end.y, b.end.z), ceiling, 6.0, false)
+		k.hides(Vector3(b.position.x, -0.15, b.position.z), Vector3(b.end.x, -0.15, b.end.z))
+		if id != "design":
+			k.hides(Vector3(b.position.x, b.end.y + 0.15, b.position.z), Vector3(b.end.x, b.end.y + 0.15, b.end.z))
 		var room := Node3D.new()
 		room.name = "Room_%s" % id
+		if id in CLOSED_ROOMS:
+			room.set_meta("gfx_closed", true)
 		room.add_to_group("gfx_room")
 		room.set_meta("gfx_box", AABB(Vector3(b.position.x, 0.0, b.position.z), Vector3(b.size.x, b.end.y, b.size.z)))
 		add_child(room)
@@ -778,6 +784,8 @@ func _build_station() -> void:
 					bounce.omni_range = cell.length() * 0.6 + storey_h * 0.6
 					bounce.omni_attenuation = 0.35
 					bounce.light_energy = 0.32
+					bounce.set_meta("gfx_fill", bounce.light_energy)
+					bounce.light_volumetric_fog_energy = 0.0   # a fill has no beam: it would grey the room's haze
 					bounce.light_specular = 0.0
 					bounce.light_color = Color(0.92, 0.95, 1.0)
 					# A fill casts no shadow (0.5.1 playtest: 40 fps in the quarters): at High every

@@ -176,6 +176,7 @@ func _make(b: Dictionary, key: String) -> Dictionary:
 	arc.light_color = Color(0.7, 0.85, 1.0)
 	arc.light_energy = 0.0
 	arc.omni_range = 3.5
+	arc.add_to_group("gfx_glint")
 	tip.add_child(arc)
 	e.arc = arc
 	var beam := MeshInstance3D.new()

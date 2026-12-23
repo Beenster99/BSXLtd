@@ -34,6 +34,9 @@ const OPTIONS: Array[Dictionary] = [
 		"help": "On stops tearing. Adaptive only syncs when you're above the refresh rate."},
 	{"key": "max_fps", "tab": "Display", "label": "Frame rate limit", "kind": Kind.CHOICE, "default": 0,
 		"choices": ["Unlimited", "30", "60", "90", "120", "144", "165", "240"], "help": ""},
+	{"key": "steady_fps", "tab": "Display", "label": "Keep frame rate above", "kind": Kind.CHOICE, "default": 1,
+		"choices": ["Off", "60", "90", "120"],
+		"help": "When a busy view slows your graphics card, the 3D picture renders a little smaller (sharpened back up) and the heaviest effects ease off until it keeps up again. Your settings stay as you set them."},
 	{"key": "fov", "tab": "Display", "label": "Field of view", "kind": Kind.SLIDER, "default": 80.0,
 		"min": 60.0, "max": 110.0, "step": 1.0, "unit": "°", "help": "Vertical field of view."},
 	{"key": "ui_scale", "tab": "Display", "label": "Interface size", "kind": Kind.CHOICE, "default": 0,
@@ -94,6 +97,9 @@ const OPTIONS: Array[Dictionary] = [
 		"help": "Volumetric clouds of gas and dust drifting round the wreck field (needs volumetric lighting)."},
 	{"key": "bloom", "tab": "Lighting", "label": "Bloom", "kind": Kind.SLIDER, "default": 1.0,
 		"min": 0.0, "max": 2.0, "step": 0.1, "unit": "x", "help": "Glow round bright lights."},
+	{"key": "lens", "tab": "Lighting", "label": "Camera lens effects", "kind": Kind.SLIDER, "default": 1.0,
+		"min": 0.0, "max": 2.0, "step": 0.1, "unit": "x",
+		"help": "Lamp glints, sun flare, darker corners and fine film grain. 0 turns them all off."},
 	{"key": "tonemap", "tab": "Lighting", "label": "Tone mapping", "kind": Kind.CHOICE, "default": 0,
 		"choices": ["ACES (punchy)", "AgX (natural, best for HDR)", "Filmic"], "help": ""},
 	{"key": "eye_adaptation", "tab": "Lighting", "label": "Eye adaptation", "kind": Kind.TOGGLE, "default": false,
@@ -140,6 +146,22 @@ static func get_value(key: String) -> Variant:
 	if values.has(key):
 		return values[key]
 	return option(key).get("default")
+
+
+## Caps on what the renderer is given, by key, while the frame rate guard (Graphics module,
+## "steady_fps") is easing off: a cap on render_scale multiplies it, any other is a most. Never
+## saved, and never shown in the menu: `values` stay the player's own.
+static var caps: Dictionary = {}
+
+
+## An option as the renderer should use it now: the player's value under any cap.
+static func live_value(key: String) -> Variant:
+	var v: Variant = get_value(key)
+	if not caps.has(key):
+		return v
+	if key == "render_scale":
+		return maxf(0.35, float(v) * float(caps[key]))
+	return mini(int(v), int(caps[key]))
 
 
 ## Sets one option by hand (the preset becomes Custom if it's a preset key).

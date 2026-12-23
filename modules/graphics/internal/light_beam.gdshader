@@ -13,9 +13,25 @@ uniform float length = 10.0;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 
 varying float along;   // 0 at the lamp .. 1 at the far end
+varying vec3 at;
+
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float noise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
 
 void vertex() {
 	along = clamp(0.5 - VERTEX.y / length, 0.0, 1.0);
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
@@ -33,5 +49,7 @@ void fragment() {
 	float soft = smoothstep(0.0, 0.8, behind);
 	// Gone when the camera stands in it (it would wash the view out).
 	float near = smoothstep(0.6, 3.0, -VERTEX.z);
-	ALBEDO = colour * strength * rim * fall * soft * near;
+	// The dust hangs unevenly and drifts slowly through the light.
+	float dust = noise(at * 0.45 + vec3(TIME * 0.05, TIME * 0.02, 0.0)) * 0.65 + noise(at * 1.7 - vec3(0.0, TIME * 0.06, TIME * 0.03)) * 0.35;
+	ALBEDO = colour * strength * rim * fall * soft * near * (0.55 + 0.9 * dust);
 }

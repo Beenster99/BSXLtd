@@ -296,6 +296,7 @@ func _make_worker(role: String) -> Dictionary:
 		light.light_color = Color(0.6, 0.8, 1.0) if role == "W" else Color(1.0, 0.85, 0.6)
 		light.omni_range = 6.0
 		light.light_energy = 0.0
+		light.add_to_group("gfx_glint")
 		add_child(light)
 		w.light = light
 	bot.position = dock_spot(i)
