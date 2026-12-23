@@ -6,6 +6,7 @@ extends RefCounted
 ## jackets, plants and steam still land where they did. Built once into the station's kit.
 
 const Kit := preload("res://modules/yard/internal/yard_kit.gd")
+const Props := preload("res://modules/yard/internal/rich_props.gd")
 const DetailMesh := preload("res://modules/yard/internal/detail_mesh.gd")
 
 ## How high the mess tables' tops stand (m): the mugs go on them.
@@ -43,8 +44,12 @@ func _crew() -> void:
 	_vs("GalleyCounter", Vector3(1.65, 0.0, 0.45), 0.0)
 	var bench: Material = k.paint(Color(0.3, 0.32, 0.36), 0.3, 0.6)
 	k.span(Vector3(3.25, 0.0, 0.2), Vector3(4.5, 0.95, 0.85), bench)
-	k.box(Vector3(0.45, 0.6, 0.4), Vector3(3.8, 1.25, 0.55), k.paint(Kit.DARK, 0.6, 0.35))
-	k.box(Vector3(0.12, 0.05, 0.02), Vector3(3.8, 1.4, 0.76), k.glow(Color(0.3, 1.0, 0.5), 3.0), false)
+	if Flags.is_on(YardBus.RICH_GEOMETRY):
+		k.solid(Vector3(0.5, 0.6, 0.4), Vector3(3.8, 1.25, 0.55))
+		dm.add(Props.new(k).prop("coffee"), Transform3D(Basis.IDENTITY, Vector3(3.8, 0.95, 0.5)))
+	else:
+		k.box(Vector3(0.45, 0.6, 0.4), Vector3(3.8, 1.25, 0.55), k.paint(Kit.DARK, 0.6, 0.35))
+		k.box(Vector3(0.12, 0.05, 0.02), Vector3(3.8, 1.4, 0.76), k.glow(Color(0.3, 1.0, 0.5), 3.0), false)
 	# Its sign on the wall behind it (it hung in the air over the machine's front).
 	k.sign("COFFEE", Vector3(3.8, 1.85, 0.2), Vector3.BACK, 0.0035, Color.WHITE)
 	# The corner sofa facing the window, an armchair beside it.
@@ -77,6 +82,8 @@ func _contracts() -> void:
 	for x: float in [-8.5, -5.5]:
 		k.box(Vector3(0.9, 0.55, 0.05), Vector3(x, 1.45, 5.55), k.glow(Color(0.2, 0.55, 0.9), 1.5), false)
 		k.box(Vector3(0.06, 0.3, 0.06), Vector3(x, 1.2, 5.6), k.paint(Kit.DARK, 0.7, 0.45, "gunmetal"), false)
+		if Flags.is_on(YardBus.RICH_GEOMETRY):
+			_monitor(Vector3(x, 1.05, 5.55))
 		_vs("Seat", Vector3(x, 0.0, 7.0), PI)
 	# Visitors' seats facing the desk, a planter and cabinets along the window.
 	for x: float in [-8.0, -6.0]:
@@ -86,6 +93,25 @@ func _contracts() -> void:
 	_vs("JunctionBox", Vector3(-3.6, 1.9, 0.22), 0.0)
 	k.ceiling_lamp(Vector3(-6.0, 3.2, 3.0), Vector2(2.0, 0.6), 0.9, 8.0)
 	k.ceiling_lamp(Vector3(-6.0, 3.2, 7.5), Vector2(2.0, 0.6), 0.9, 8.0)
+
+
+## What makes a lit pane a monitor: its bezel, the housing behind it, a foot, a keyboard, a mug.
+func _monitor(at: Vector3) -> void:
+	var k = _kit
+	var dark: Material = k.paint(Kit.DARK, 0.7, 0.45, "gunmetal")
+	var black: Material = k.paint(Color(0.07, 0.07, 0.08), 0.1, 0.6, "plastic_textured")
+	for s: float in [-1.0, 1.0]:
+		dm.box(black, Vector3(0.96, 0.03, 0.075), at + Vector3(0, 0.4 + s * 0.29, 0))
+		dm.box(black, Vector3(0.03, 0.55, 0.075), at + Vector3(s * 0.465, 0.4, 0))
+	dm.box(black, Vector3(0.93, 0.55, 0.03), at + Vector3(0, 0.4, -0.042))
+	dm.box(dark, Vector3(0.4, 0.3, 0.04), at + Vector3(0, 0.38, -0.072))
+	for i in 5:
+		dm.box(black, Vector3(0.34, 0.012, 0.012), at + Vector3(0, 0.28 + i * 0.05, -0.096))
+	dm.drum(dark, at + Vector3(0, 0.008, 0.02), Vector3.UP, 0.14, 0.016, 24)
+	dm.box(black, Vector3(0.44, 0.018, 0.14), at + Vector3(0, 0.012, 0.19), Basis(Vector3.RIGHT, 0.06))
+	for r in 4:
+		dm.box(dark, Vector3(0.41, 0.01, 0.024), at + Vector3(0, 0.023, 0.142 + r * 0.032), Basis(Vector3.RIGHT, 0.06))
+	Props.new(k).mug(dm, k.paint(Kit.ORANGE, 0.1, 0.4, "enamel"), at + Vector3(0.38, 0.0, 0.14), 0.6)
 
 
 ## A reception desk from corner `a` to `b` (its front faces -z, towards the door): a recessed

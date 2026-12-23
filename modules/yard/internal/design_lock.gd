@@ -37,6 +37,7 @@ func build(kit) -> void:
 	# State lamps over each door, both faces.
 	for z: float in [zi + 0.2, zi - 0.2, zo + 0.2, zo - 0.2]:
 		var lamp: MeshInstance3D = k.box(Vector3(0.5, 0.12, 0.06), Vector3((x0 + x1) * 0.5, h + 0.3, z), _lamp_mat(Color.GREEN), false)
+		lamp.set_meta(&"yard_keep", true)
 		_lamps.append(lamp)
 	_apply_doors()
 

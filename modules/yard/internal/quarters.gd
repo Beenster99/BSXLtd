@@ -7,6 +7,8 @@ extends RefCounted
 ## noticeboard and a water cooler. Built once into the station's kit.
 
 const Kit := preload("res://modules/yard/internal/yard_kit.gd")
+const Props := preload("res://modules/yard/internal/rich_props.gd")
+const DetailMesh := preload("res://modules/yard/internal/detail_mesh.gd")
 
 const X0 := 20.0
 const X1 := 44.0
@@ -84,7 +86,9 @@ func _cabin(i: int, span: Vector2, z0: float, z1: float, north: bool, partition:
 	k.box(Vector3(w - 0.2, 0.05, 0.05), Vector3(mid_x, 2.35, front_z - inward * 0.12), trim, false)
 	var cloth: Material = k.paint(RUGS[i % RUGS.size()].lightened(0.25), 0.0, 0.95, "plastic_textured")
 	var drawn := 0.35 + 0.3 * rng.randf()
-	for f in 5:   # folds
+	if Flags.is_on(YardBus.RICH_GEOMETRY):
+		_curtain(Vector3(span.x + 0.6, 0.0, front_z - inward * 0.14), (w - 1.2) * drawn, cloth, trim)
+	for f in (0 if Flags.is_on(YardBus.RICH_GEOMETRY) else 5):   # folds
 		var fx := span.x + 0.6 + f * (w - 1.2) * drawn / 4.0
 		k.box(Vector3((w - 1.2) * drawn / 4.5, 2.2, 0.04), Vector3(fx, 1.25, front_z - inward * (0.12 + (f % 2) * 0.05)), cloth, false)
 	# The bunk along the back wall, a locker beside it, the desk and its seat, a rug.
@@ -98,7 +102,15 @@ func _cabin(i: int, span: Vector2, z0: float, z1: float, north: bool, partition:
 	k.box(Vector3(w * 0.5, 0.01, 1.6), Vector3(mid_x + 0.3, 0.005, (z0 + z1) * 0.5 + inward * 0.2),
 			k.paint(RUGS[(i + 1) % RUGS.size()], 0.0, 1.0, "plastic_textured"), false)
 	# Someone's things on the desk: a mug, a book or two, a tablet with its screen on.
-	k.box(Vector3(0.08, 0.1, 0.08), desk + Vector3(-0.3, 0.82, 0.1), k.paint(POSTERS[i].darkened(0.2), 0.0, 0.5), false)
+	if Flags.is_on(YardBus.RICH_GEOMETRY):
+		var small := DetailMesh.new()
+		Props.new(k).mug(small, k.paint(POSTERS[i].darkened(0.2), 0.0, 0.5), desk + Vector3(-0.3, 0.765, 0.1), i * 1.3)
+		var things := Node3D.new()
+		things.name = "Mug"
+		_root.add_child(things)
+		small.commit(things, "Mug", false, 25.0)
+	else:
+		k.box(Vector3(0.08, 0.1, 0.08), desk + Vector3(-0.3, 0.82, 0.1), k.paint(POSTERS[i].darkened(0.2), 0.0, 0.5), false)
 	for b in 1 + rng.randi() % 3:
 		var bc := Color.from_hsv(rng.randf(), 0.5, 0.6)
 		k.box(Vector3(0.22, 0.04, 0.16), desk + Vector3(0.1, 0.79 + b * 0.04, -0.05), k.paint(bc, 0.0, 0.8), false)
@@ -123,6 +135,22 @@ func _cabin(i: int, span: Vector2, z0: float, z1: float, north: bool, partition:
 	var plate_at := Vector3(mid_x + w * 0.5 - 0.31, 1.75, front_z - inward * 0.07)
 	k.sign(NAMES[i], plate_at, Vector3(0, 0, -inward), 0.0035, Kit.HULL)
 	cabins.append({"id": i, "name": NAMES[i], "bunk": bunk_at, "span": span, "z": Vector2(z0, z1)})
+
+
+## A curtain hung in folds from `at` (its left end, floor level), `width` m drawn, on rings.
+func _curtain(at: Vector3, width: float, cloth: Material, rail: Material) -> void:
+	var mesh := DetailMesh.new()
+	mesh.cell = 1000.0
+	var n := maxi(4, int(width / 0.16))
+	var step := width / n
+	for i in n:   # a fold: a shallow wave of the cloth, hung a touch fuller at the hem
+		var x := (i + 0.5) * step
+		mesh.cone(cloth, at + Vector3(x, 0.14, 0), at + Vector3(x, 2.27, 0), step * 0.62, step * 0.5, 12)
+		mesh.lathe(rail, at + Vector3(x - 0.008, 2.32, 0.02), Vector3.RIGHT, [Vector2(0.03, 0), Vector2(0.045, 0), Vector2(0.045, 0.016), Vector2(0.03, 0.016)], 14)
+	var node := Node3D.new()
+	node.name = "Curtain"
+	_root.add_child(node)
+	mesh.commit(node, "Curtain", false, 40.0)
 
 
 ## A Void Salvage part stood on the floor at `at` (its bottom on y = at.y, its middle over at),

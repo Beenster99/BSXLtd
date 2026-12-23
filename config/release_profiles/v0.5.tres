@@ -220,6 +220,7 @@ flags = {
 "yard.dock": true,
 "yard.racking": true,
 "yard.room_detail": true,
+"yard.rich_geometry": true,
 "yard.warp_out": true,
 "yard.airlock_detail": true,
 "yard.sounds": true,

@@ -49,6 +49,7 @@ func build(kit) -> void:
 	# State lamps over each door, both faces.
 	for x: float in [-33.8, -34.2, -39.8, -40.2]:
 		var lamp: MeshInstance3D = k.box(Vector3(0.06, 0.12, 0.5), Vector3(x, h + 0.3, (z0 + z1) * 0.5), _lamp_mat(Color.GREEN), false)
+		lamp.set_meta(&"yard_keep", true)
 		_lamps.append(lamp)
 	if Flags.is_on(YardBus.AIRLOCK_DETAIL):
 		_detail(k, z0, z1, h)

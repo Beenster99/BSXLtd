@@ -37,6 +37,7 @@ func run_tests() -> void:
 	_room_detail(station)
 	_furniture(station)
 	_frame_rate(station)
+	_rich(station)
 	await _racking(station)
 	await _dock(station)
 
@@ -451,12 +452,75 @@ func _frame_rate(station: Node3D) -> void:
 				lit += 1
 	check(bunks.size() == 8 and lit == 0, "what stands in a closed room throws no sun shadow (%d)" % lit)
 	var walls_cast := 0
-	for m: Node in station.find_children("*", "MeshInstance3D", false, false):
-		var g := m as MeshInstance3D
-		var b := g.global_transform * g.get_aabb()
-		if b.size.y > 2.5 and b.size.x < 0.3 and YardLayout.room_at(b.get_center() + Vector3(0.4, 0, 0)) == "quarters" and g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+	for d in _boxes(station):
+		var b: AABB = d.box
+		if b.size.y > 2.5 and b.size.x < 0.3 and YardLayout.room_at(b.get_center() + Vector3(0.4, 0, 0)) == "quarters" and d.casts:
 			walls_cast += 1
 	check(walls_cast > 0, "its walls still keep the sun out (%d)" % walls_cast)
+
+
+## Every box and mesh straight off `node` ({box, casts}), the ones StaticMerge joined included.
+func _boxes(node: Node3D) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for m: Node in node.find_children("*", "MeshInstance3D", false, false):
+		var g := m as MeshInstance3D
+		if g.visible and not String(g.name).begins_with("Joined"):
+			out.append({"box": g.global_transform * g.get_aabb(), "casts": g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
+	if node.get("merged") != null:
+		for d: Dictionary in node.get("merged").joined:
+			out.append({"box": node.global_transform * (d.box as AABB), "casts": d.casts})
+	return out
+
+
+## The rich geometry pass (yard.rich_geometry): what it stands about is in nobody's way, and the
+## station costs fewer draws than it did as loose boxes.
+func _rich(station: Node3D) -> void:
+	if not Flags.is_on(YardBus.RICH_GEOMETRY):
+		return
+	var rooms: RefCounted = station.get("rich_rooms")
+	var stores: RefCounted = station.get("rich_stores")
+	var hull: RefCounted = station.get("rich_hull")
+	check(rooms != null and stores != null and hull != null, "the station carries its rich geometry")
+	var things: Array[Dictionary] = []
+	things.append_array(rooms.placed)
+	things.append_array(stores.placed)
+	var kinds := {}
+	for t in things:
+		kinds[t.id] = true
+	check(things.size() > 60 and kinds.size() > 12, "fittings on the walls and floors (%d of %d kinds)" % [things.size(), kinds.size()])
+	# Doors, buttons, racks, marked bays and the bots' cruise are all clear.
+	var ways: Array[AABB] = []
+	for w: Dictionary in station.get("kit").walls:
+		for g: Array in w.gaps:
+			var low := float(w.y0) + (float(g[3]) if g.size() > 3 else 0.0)
+			var tall := float(w.y0) + float(g[2]) - low
+			var deep := 0.8 if g.size() <= 3 else 0.12
+			ways.append(AABB(Vector3(g[0], low, float(w.at) - deep), Vector3(float(g[1]) - float(g[0]), tall, deep * 2.0)) if w.along_x
+					else AABB(Vector3(float(w.at) - deep, low, g[0]), Vector3(deep * 2.0, tall, float(g[1]) - float(g[0]))))
+	for b: AABB in YardRackStore.GOODS_IN_BAYS + YardRackStore.DISPATCH_BAYS:
+		ways.append(AABB(b.position, Vector3(b.size.x, 3.0, b.size.z)))
+	for r: Dictionary in YardRackStore.RACKS:
+		ways.append(AABB(Vector3(float(r.x) - float(r.depth) - 0.3, float(r.base), float(r.z0)), Vector3(float(r.depth) * 2.0 + 0.6, 9.0, float(r.z1) - float(r.z0))))
+	for a: Node in station.get_tree().get_nodes_in_group("gfx_interactable"):
+		if a is Node3D and station.is_ancestor_of(a):
+			ways.append(AABB((a as Node3D).global_position, Vector3.ZERO).grow(0.2))
+	var blocked: Array = []
+	for t in things:
+		for w in ways:
+			if w.intersects(t.box):
+				blocked.append([t.id, t.box, w])
+	check(blocked.is_empty(), "none of it in a doorway, a bay, a rack or over a button (%s)" % str(blocked.slice(0, 4)))
+	var low := 0
+	for name: String in ["big", "dm"]:
+		for b: AABB in stores.get(name).boxes:
+			for floor_y: float in [0.0, YardRackStore.UPPER_FLOOR_Y]:
+				var lane := AABB(Vector3(16.6, floor_y + 11.0, -62.0), Vector3(46.0, 3.3, 54.0))
+				if b.intersects(lane):
+					low += 1
+	check(low == 0, "nothing hangs in the bots' way over the racks (%d)" % low)
+	check(hull.cells > 800 and hull.bare > 50, "the outside is plated, its windows and doors left clear (%d plated, %d clear)" % [hull.cells, hull.bare])
+	var loose := station.find_children("@MeshInstance3D*", "MeshInstance3D", false, false).size()
+	check(loose < 250 and station.get("merged").joined.size() > 1000, "its boxes joined into a few meshes (%d boxes, %d left loose)" % [station.get("merged").joined.size(), loose])
 
 
 func _world_box(n: Node3D) -> AABB:
@@ -554,11 +618,8 @@ func _racking(station: Node3D) -> void:
 	# Nothing of the station's own stands in the upper deck's aisles (20 Nov: "some of the
 	# corridors in the warehouse are blocked by these objects": old roof fins at 16 m).
 	var in_aisle := 0
-	for n in station.get_children():
-		var mi := n as MeshInstance3D
-		if mi == null or not mi.visible:
-			continue
-		var b := mi.global_transform * mi.get_aabb()
+	for d in _boxes(station):
+		var b: AABB = d.box
 		if b.position.y < YardRackStore.UPPER_FLOOR_Y + 2.5 and b.end.y > YardRackStore.UPPER_FLOOR_Y + 0.3 \
 				and b.position.x > 22.7 and b.end.x < 26.8 and b.position.z > -52.0 and b.end.z < -10.0:
 			in_aisle += 1
@@ -679,13 +740,18 @@ func _dock(station: Node3D) -> void:
 			for d: AABB in detail.dm.boxes:
 				if d.intersects(inner):
 					in_way += 1
+			if dock.get("rich") != null:
+				for name: String in ["big", "dm"]:
+					for d: AABB in dock.get("rich").get(name).boxes:
+						if d.intersects(inner):
+							in_way += 1
 		check(in_way == 0, "nothing reaches further into a berth than its clamp pads (%d)" % in_way)
 	# The dock's two arms land on mount plates flush under the station (20 Nov: "please join the
 	# design office properly to the berth").
 	var feet := 0
 	for foot: Vector3 in DockScript.ARM_FEET:
-		for m in dock.find_children("*", "MeshInstance3D", true, false):
-			var b := (m as MeshInstance3D).global_transform * (m as MeshInstance3D).get_aabb()
+		for d in _boxes(dock):
+			var b: AABB = d.box
 			if absf(b.end.y - YardLayout.UNDERSIDE) < 0.02 and b.size.x >= 4.0 and b.has_point(Vector3(foot.x, b.get_center().y, foot.z)):
 				# ...and the plate stays under a room's floor all round (0.5.1: it stood 0.4 m
 				# below the floor and ran out past the design room's front).

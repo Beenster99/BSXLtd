@@ -54,6 +54,9 @@ const CHARGER_RACKS := "yard.charger_racks"
 ## The station's rooms dressed to Void Salvage's standard: panelled walls, ribs, cased
 ## openings, beamed ceilings, plated floors (beenster, 20 Nov).
 const ROOM_DETAIL := "yard.room_detail"
+## The rich geometry pass (beenster, 23 Dec: "add geometry where needed ... make this game really
+## pop"): rounded edges, set dressing, richer hull, dock and stores, joined into few draws.
+const RICH_GEOMETRY := "yard.rich_geometry"
 ## Delivery ships leave the yard by warp, with a flash and a sound (beenster, 21 Nov).
 const WARP_OUT := "yard.warp_out"
 ## The airlocks' control panels (a housing, a status screen, a big lit button) and their
