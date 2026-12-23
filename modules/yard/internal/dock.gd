@@ -7,6 +7,8 @@ extends Node3D
 const Kit := preload("res://modules/yard/internal/yard_kit.gd")
 const Solar := preload("res://modules/yard/internal/solar_array.gd")
 const DockDetail := preload("res://modules/yard/internal/dock_detail.gd")
+const RichDock := preload("res://modules/yard/internal/rich_dock.gd")
+const StaticMerge := preload("res://modules/yard/internal/static_merge.gd")
 
 ## Floodlight brightness and reach.
 @export var flood_energy := 6.0
@@ -17,6 +19,10 @@ const DockDetail := preload("res://modules/yard/internal/dock_detail.gd")
 var kit
 ## The frames' fittings (DockDetail), while yard.room_detail is on.
 var detail: RefCounted
+## The frames' heavier look (RichDock), while yard.rich_geometry is on.
+var rich: RefCounted
+## Its plain boxes joined into a few meshes (StaticMerge), while yard.rich_geometry is on.
+var merged: RefCounted
 var berth_nodes: Dictionary = {}
 var _blinkers: Array[MeshInstance3D] = []
 ## Every floodlight: {berth, pan (Node3D, turns about y), tilt (Node3D, turns about its x),
@@ -50,6 +56,8 @@ func build(berth_tier := 1) -> void:
 	kit = Kit.new(self, "DockBody")
 	if Flags.is_on(YardBus.ROOM_DETAIL):
 		detail = DockDetail.new(kit)
+	if Flags.is_on(YardBus.RICH_GEOMETRY):
+		rich = RichDock.new(kit)
 	for b: Dictionary in YardLayout.berths(tier):
 		_berth(b)
 		_reach = maxf(_reach, absf((b.box as AABB).position.x))
@@ -57,6 +65,10 @@ func build(berth_tier := 1) -> void:
 	_dock_arm()
 	if detail != null:
 		detail.call("commit", self)
+	if rich != null:
+		rich.call("commit", self)
+		merged = StaticMerge.new()
+		merged.call("run", self, 40.0)
 
 
 func _process(delta: float) -> void:
@@ -97,13 +109,17 @@ func _berth(b: Dictionary) -> void:
 		var x := lo.x + box.size.x * float(i) / float(ribs)
 		rib_x.append(x)
 		for z: float in [lo.z, hi.z]:
-			kit.span(Vector3(x - 0.3, lo.y, z - 0.3), Vector3(x + 0.3, hi.y, z + 0.3), dark)
+			_rib(Vector3(x, lo.y, z), Vector3(x, hi.y, z), Vector3.BACK, dark)
 			var inward := 1.0 if z == lo.z else -1.0
 			for y: float in [lo.y + box.size.y * 0.3, lo.y + box.size.y * 0.7]:
 				kit.box(Vector3(0.4, 0.4, 3.0), Vector3(x, y, z + inward * 1.7), orange)
 				kit.box(Vector3(1.0, 1.0, 0.3), Vector3(x, y, z + inward * 3.3), dark)
+				if rich != null:
+					rich.call("clamp", Vector3(x, y, z), inward)
 		for y: float in [lo.y, hi.y]:
-			kit.span(Vector3(x - 0.3, y - 0.3, lo.z), Vector3(x + 0.3, y + 0.3, hi.z), dark)
+			_rib(Vector3(x, y, lo.z), Vector3(x, y, hi.z), Vector3.UP, dark)
+	if rich != null:
+		rich.call("berth", box, beam, rib_x, build_berth)
 	if detail != null:
 		detail.call("berth", box, beam, rib_x)
 	# The berth's name, big, on its station-side face and over its top.
@@ -125,7 +141,18 @@ func _berth(b: Dictionary) -> void:
 		for z: float in [lo.z, hi.z]:
 			var colour := Color(0.2, 1.0, 0.3) if x == hi.x else Color(1.0, 0.2, 0.15)
 			var lamp: MeshInstance3D = kit.box(Vector3(0.6, 0.6, 0.6), Vector3(x, lo.y - 0.8, z), kit.glow(colour, 8.0), false)
+			lamp.set_meta(&"yard_keep", true)
 			_blinkers.append(lamp)
+
+
+## A rib of the frame from `a` to `b`, 0.6 m square; its web stands along `up`.
+func _rib(a: Vector3, b: Vector3, up: Vector3, dark: Material) -> void:
+	var half := Vector3(0.3, 0.3, 0.3) * (Vector3.ONE - (b - a).normalized().abs())
+	if rich == null:
+		kit.span(a - half, b + half, dark)
+		return
+	kit.solid(b - a + half * 2.0, (a + b) * 0.5)
+	rich.call("rib", a, b, up)
 
 
 ## A truss along the berths' station side, and two arms back to the station's underside.
@@ -211,22 +238,27 @@ func _flood(berth: Node3D, at: Vector3, target: Vector3, build_berth: bool, dark
 	mount.name = "Flood"
 	mount.position = at
 	berth.add_child(mount)
-	_piece(mount, Vector3(1.4, 0.3, 1.4), Vector3(0, -0.85 if not down else 0.85, 0), dark)
-	_piece(mount, Vector3(0.3, 0.6, 0.3), Vector3(0, -0.55 if not down else 0.55, 0), grey)
+	if rich == null:
+		_piece(mount, Vector3(1.4, 0.3, 1.4), Vector3(0, -0.85 if not down else 0.85, 0), dark)
+		_piece(mount, Vector3(0.3, 0.6, 0.3), Vector3(0, -0.55 if not down else 0.55, 0), grey)
 	var pan := Node3D.new()
 	pan.name = "Pan"
 	mount.add_child(pan)
-	for sx: float in [-0.75, 0.75]:
-		_piece(pan, Vector3(0.12, 1.0, 0.3), Vector3(sx, 0, 0), grey)
-	_piece(pan, Vector3(1.4, 0.14, 0.26), Vector3(0, -0.5 if not down else 0.5, 0), grey)
+	if rich == null:
+		for sx: float in [-0.75, 0.75]:
+			_piece(pan, Vector3(0.12, 1.0, 0.3), Vector3(sx, 0, 0), grey)
+		_piece(pan, Vector3(1.4, 0.14, 0.26), Vector3(0, -0.5 if not down else 0.5, 0), grey)
 	var tilt := Node3D.new()
 	tilt.name = "Tilt"
 	pan.add_child(tilt)
-	_piece(tilt, Vector3(1.3, 0.9, 0.7), Vector3(0, 0, 0.1), dark)
-	_piece(tilt, Vector3(1.4, 1.0, 0.12), Vector3(0, 0, -0.3), grey)
-	_piece(tilt, Vector3(1.16, 0.76, 0.04), Vector3(0, 0, -0.37), kit.glow(Kit.LAMP, 4.0))
-	for fy: float in [-0.3, -0.1, 0.1, 0.3]:   # cooling fins on its back
-		_piece(tilt, Vector3(1.2, 0.04, 0.3), Vector3(0, fy, 0.58), grey)
+	if rich != null:
+		rich.call("flood", mount, pan, tilt, down)
+	else:
+		_piece(tilt, Vector3(1.3, 0.9, 0.7), Vector3(0, 0, 0.1), dark)
+		_piece(tilt, Vector3(1.4, 1.0, 0.12), Vector3(0, 0, -0.3), grey)
+		_piece(tilt, Vector3(1.16, 0.76, 0.04), Vector3(0, 0, -0.37), kit.glow(Kit.LAMP, 4.0))
+		for fy: float in [-0.3, -0.1, 0.1, 0.3]:   # cooling fins on its back
+			_piece(tilt, Vector3(1.2, 0.04, 0.3), Vector3(0, fy, 0.58), grey)
 	var spot := SpotLight3D.new()
 	spot.light_energy = flood_energy * 0.7
 	spot.spot_range = (flood_range if build_berth else flood_range * 0.8) * _flood_scale

@@ -21,6 +21,10 @@ const Quarters := preload("res://modules/yard/internal/quarters.gd")
 const YardWorkers := preload("res://modules/yard/internal/yard_workers.gd")
 const LivedIn := preload("res://modules/yard/internal/lived_in.gd")
 const RoomDetail := preload("res://modules/yard/internal/room_detail.gd")
+const RichStores := preload("res://modules/yard/internal/rich_stores.gd")
+const RichHull := preload("res://modules/yard/internal/rich_hull.gd")
+const RichRooms := preload("res://modules/yard/internal/rich_rooms.gd")
+const StaticMerge := preload("res://modules/yard/internal/static_merge.gd")
 const RoomFurniture := preload("res://modules/yard/internal/room_furniture.gd")
 const YardSim := preload("res://modules/yard/internal/yard_sim.gd")
 const PracticeFrame := preload("res://modules/yard/internal/tools/yard_practice_frame.gd")
@@ -125,6 +129,10 @@ const START := Vector3(4.0, 0.0, -1.5)
 
 var kit: RefCounted
 var room_detail: RefCounted   # RoomDetail, while yard.room_detail is on
+var rich_stores: RefCounted   # RichStores, RichHull: the same flag
+var rich_hull: RefCounted
+var rich_rooms: RefCounted    # RichRooms, while yard.rich_geometry is on
+var merged: RefCounted        # StaticMerge, while yard.rich_geometry is on
 var furniture: RefCounted     # RoomFurniture, while yard.room_detail is on
 var sky: Node3D
 ## You: the Void Salvage suit and jet-rig (YardRig). Named "Mover" as the stand-in was.
@@ -187,6 +195,16 @@ func _ready() -> void:
 		room_detail = RoomDetail.new()
 		room_detail.build(kit, self)
 	_unshade_closed_rooms()
+	if Flags.is_on(YardBus.RICH_GEOMETRY) and room_detail != null:
+		rich_hull = RichHull.new()
+		rich_hull.build(kit, self)
+		rich_stores = RichStores.new()
+		rich_stores.build(kit, self)
+		rich_rooms = RichRooms.new()
+		rich_rooms.build(kit, self, room_detail, rich_stores.placed)
+		merged = StaticMerge.new()
+		merged.call("run", self)
+		_build_occluder()
 	if Flags.is_on(YardBus.DOCK):
 		_build_dock()
 		practice = PracticeFrame.new()
@@ -249,7 +267,35 @@ func _unshade_closed_rooms() -> void:
 				break
 
 
+## The station's walls and floors hide what is behind them (occlusion culling): from inside a
+## room the dock, the stores and the ships outside aren't drawn at all, except through a door or
+## a window. The view's own setting, put back when you leave.
+func _build_occluder() -> void:
+	var verts := PackedVector3Array()
+	var index := PackedInt32Array()
+	for b: AABB in kit.get("opaque"):
+		var from := verts.size()
+		for c in 8:
+			verts.append(b.get_endpoint(c))
+		# (AABB.get_endpoint: bit 2 is x, bit 1 y, bit 0 z.)
+		for q: int in [0, 1, 3, 0, 3, 2, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 3, 7, 1, 7, 5]:
+			index.append(from + q)
+	var shape := ArrayOccluder3D.new()
+	shape.set_arrays(verts, index)
+	var occluder := OccluderInstance3D.new()
+	occluder.name = "WallOccluder"
+	occluder.occluder = shape
+	add_child(occluder)
+	_culled_before = get_viewport().use_occlusion_culling
+	get_viewport().use_occlusion_culling = true
+
+
+var _culled_before := false
+
+
 func _exit_tree() -> void:
+	if merged != null:
+		get_viewport().use_occlusion_culling = _culled_before
 	if _bus and is_instance_valid(_bus):
 		_bus.call("_station_closed", self)
 		if _bus.is_connected("sim_reset", _on_sim_reset):

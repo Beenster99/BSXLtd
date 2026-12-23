@@ -2,7 +2,7 @@ extends Node
 ## Shots of the station from any camera, with the frame's render counts, for the room fixes.
 ##   xvfb-run -s "-screen 0 1600x900x24" godot --path . res://modules/yard/tools/room_capture.tscn -- \
 ##       --out=/abs/dir --cam=name:px,py,pz:tx,ty,tz [--cam=...] \
-##       [--shadows=1] [--frames=4] --flags=<the release profile's, so it is built as players get it>
+##       [--shadows=1] [--frames=4] [--clean] --flags=<the release profile's, so it is built as players get it>
 
 func _ready() -> void:
 	_run.call_deferred()
@@ -52,6 +52,10 @@ func _run() -> void:
 		cam.current = true
 		for i in settle:
 			await get_tree().process_frame
+			if OS.get_cmdline_user_args().has("--clean"):   # no HUD over the shots
+				for ui: Node in get_tree().root.find_children("*", "CanvasLayer", true, false) + get_tree().root.find_children("*", "Control", true, false):
+					if ui is CanvasLayer or ui.get_viewport() == get_viewport():
+						ui.set("visible", false)
 		await RenderingServer.frame_post_draw
 		var path := "%s/%s.png" % [out, c[0]]
 		get_viewport().get_texture().get_image().save_png(path)

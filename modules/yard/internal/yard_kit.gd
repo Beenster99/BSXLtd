@@ -20,6 +20,9 @@ var _paints: Dictionary = {}
 ## to, y0, height, gaps, thick}) and every ceiling_lamp() ({at, panel}).
 var walls: Array[Dictionary] = []
 var lamps: Array[Dictionary] = []
+## Solid, see-through-nowhere slabs (walls, floors): what hides the rooms behind them, for the
+## station's occluder.
+var opaque: Array[AABB] = []
 
 
 func _init(parent: Node3D, body_name := "Body") -> void:
@@ -119,13 +122,17 @@ func slab(a: Vector3, b: Vector3, mat: Material, tile := 6.0, solid := true) -> 
 	var lo := Vector3(minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z))
 	var hi := Vector3(maxf(a.x, b.x), maxf(a.y, b.y), maxf(a.z, b.z))
 	if solid:
-		span(lo, hi, mat).visible = false
+		self.solid((hi - lo).abs(), (lo + hi) * 0.5)
+		var sm := mat as StandardMaterial3D
+		if sm == null or sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+			opaque.append(AABB(lo, hi - lo))
 	var nx := maxi(1, ceili((hi.x - lo.x) / tile))
 	var nz := maxi(1, ceili((hi.z - lo.z) / tile))
 	var step := Vector3((hi.x - lo.x) / nx, hi.y - lo.y, (hi.z - lo.z) / nz)
 	for i in nx:
 		for j in nz:
-			box(step, lo + Vector3((i + 0.5) * step.x, step.y * 0.5, (j + 0.5) * step.z), mat, false)
+			var t := box(step, lo + Vector3((i + 0.5) * step.x, step.y * 0.5, (j + 0.5) * step.z), mat, false)
+			t.set_meta(&"yard_tile", true)   # laid edge to edge (StaticMerge joins it plain)
 
 
 ## A box from corner `a` to corner `b` (station space).
