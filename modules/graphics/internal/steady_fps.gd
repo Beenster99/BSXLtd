@@ -33,6 +33,8 @@ const DRAW_LADDER: Array[Dictionary] = [
 ]
 ## Seconds of frames each decision looks at.
 const WINDOW := 1.0
+## Fewer frames than this in the window is a stall, not a rate to judge.
+const FEWEST := 8
 ## Late when the mean frame is this much over the target.
 const LATE := 1.06
 ## The card (or the drawing's preparation) is to blame when it works for at least this share of the target frame.
@@ -64,7 +66,9 @@ func _init() -> void:
 
 
 func _exit_tree() -> void:
-	reset()
+	step = 0
+	draw_step = 0
+	GraphicsOptions.caps = {}
 
 
 ## The frame rate to keep (0: the guard is off). Never more than the screen or the player's
@@ -120,6 +124,9 @@ func _process(delta: float) -> void:
 	_card_ms += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 	_draw_ms += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
 	if _time < WINDOW:
+		return
+	if _frames < FEWEST:   # one long stall (the disk, a window dragged), not a frame rate
+		_clear()
 		return
 	var frame_ms := _time / _frames * 1000.0
 	judge(frame_ms, _card_ms / _frames, _time, 1000.0 / goal)

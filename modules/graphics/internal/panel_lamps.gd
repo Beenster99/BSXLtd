@@ -26,7 +26,7 @@ const HOLD := 1.5
 const FADE := 0.5
 ## The panel's energy for each unit of its spot's (a spot's light is all in its cone; the
 ## panel's spreads over the half space).
-const ENERGY := 1.8
+const ENERGY := 1.6
 ## Panels past this fade out (m): they are small on screen, and the rooms' fill carries on.
 const DRAW_RANGE := 70.0
 ## How often the nearest panels are worked out (s).
