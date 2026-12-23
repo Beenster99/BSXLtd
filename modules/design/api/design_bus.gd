@@ -20,6 +20,8 @@ signal design_changed
 const SAVE_SECTION := "design"
 const ROOM_SCENE := "design.room"
 const ROOM_FLAG := "design.room"
+## The orbital yard's station (the yard module's scene, by name: that module may be off).
+const STATION_SCENE := "yard.station"
 ## Keys at the holotable, standing at it with the console shut (the arrows and N are free of
 ## every other module's keys).
 const KEY_HOLO_LEFT := "design.holo_left"
@@ -272,7 +274,6 @@ func register_module() -> void:
 		Keys.register(KEY_HOLO_CUT_DOWN, "Holotable: cut away the top deck", KEY_PAGEDOWN, KEY_GROUP)
 		Keys.register(KEY_HOLO_CUT_UP, "Holotable: put the top deck back", KEY_PAGEUP, KEY_GROUP)
 		Keys.register(KEY_HOLO_SEND, "Holotable: show this view on the wall you face", KEY_J, KEY_GROUP)
-		Menu.register_entry(ROOM_SCENE, "Design room", ROOM_SCENE, 30)
 		Shots.register("design_console", ROOM_SCENE, _shot_setup.bind(false), 40)
 		Shots.register("design_room", ROOM_SCENE, _shot_setup.bind(true), 40)
 		Menu.register_settings_section(Menu.DEBUG, "design.debug", "Design room",
@@ -283,6 +284,7 @@ func register_module() -> void:
 			_hook_yard()
 		else:
 			Modules.modules_ready.connect(_hook_yard, CONNECT_ONE_SHOT)
+		list_on_menu.call_deferred()
 
 
 # Designing together (Wave 3): one design open for the whole session. Every edit goes
@@ -539,6 +541,18 @@ func apply_net_snapshot(data: Dictionary) -> void:
 			_apply_screen({"key": k, "value": scr[k]})
 
 
+## The design room on its own (a bare stand-in room with nobody in it, and no saved game behind
+## it) is on the main menu only while there is no station to walk to the real one in. 0.5.4
+## playtest: leaving the holotable there looked like a freeze.
+func list_on_menu() -> void:
+	if not Modules.ready_done:
+		await Modules.modules_ready
+	if Router.has_scene(STATION_SCENE):
+		Menu.unregister_entry(ROOM_SCENE)
+	else:
+		Menu.register_entry(ROOM_SCENE, "Design room", ROOM_SCENE, 30)
+
+
 func _hook_yard() -> void:
 	var yard := Modules.bus("yard")
 	if yard and yard.has_signal("station_ready") and not yard.is_connected("station_ready", furnish_station):
@@ -572,6 +586,7 @@ func furnish_station(_station: Node3D = null) -> void:
 	if root == null or root.has_node("DesignFurnishing"):
 		return
 	var f: Node3D = Furnishing.new()
+	f.set("walk_about", true)
 	root.add_child(f)
 	f.call("setup", self, room_walls())
 
