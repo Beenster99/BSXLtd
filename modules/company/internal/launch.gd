@@ -21,6 +21,7 @@ var _glows: Array[OmniLight3D] = []
 var _plumes: Array[MeshInstance3D] = []
 var _label: Label3D
 var _player: AudioStreamPlayer3D
+var _lit := false
 var _half := 10.0
 var _plume_len := 6.0
 var _broke := false
@@ -98,8 +99,11 @@ func setup(view: Node3D, ship_name: String) -> void:
 	_player = AudioStreamPlayer3D.new()
 	_player.stream = LaunchSounds.stream("horn")
 	_player.unit_size = 30.0
+	_player.max_distance = 900.0
 	add_child(_player)
+	_player.bus = SoundMix.bus_at(_player.global_position)
 	_player.play()
+	MusicBox.cue("launch")
 
 
 func _bounds(n: Node3D) -> AABB:
@@ -166,11 +170,24 @@ func _process(delta: float) -> void:
 			var crack := AudioStreamPlayer3D.new()
 			crack.stream = LaunchSounds.stream("smash")
 			crack.position = bow
+			crack.unit_size = 20.0
+			crack.max_distance = 600.0
 			add_child(crack)
+			crack.bus = SoundMix.bus_at(crack.global_position)
 			crack.play()
 	_flash.light_energy = maxf(0.0, 6.0 - (_t - BOTTLE_AT) * 8.0) if _t >= BOTTLE_AT else 0.0
 	_label.modulate.a = clampf((_t - BOTTLE_AT) / 1.5, 0.0, 1.0) * clampf((SECONDS - _t) / 3.0, 0.0, 1.0)
 	# Her engines light, then she moves out bow first, ever faster.
+	if not _lit and _t >= ENGINES_AT:
+		_lit = true
+		var roar := AudioStreamPlayer3D.new()
+		roar.stream = LaunchSounds.stream("ignite")
+		roar.unit_size = 40.0
+		roar.max_distance = 1200.0
+		roar.position = Vector3(0, 0, _half)
+		ship.add_child(roar)
+		SoundMix.follow(roar)
+		roar.play()
 	var e := clampf((_t - ENGINES_AT) / 2.5, 0.0, 1.0)
 	for l in _glows:
 		l.light_energy = 3.5 * e * (0.9 + 0.1 * sin(_t * 31.0))

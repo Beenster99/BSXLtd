@@ -8,6 +8,8 @@ signal notice_posted(text: String)
 
 const MAIN_MENU := "main_menu"
 const SETTINGS := "settings"
+## Scenes that play the menu's music.
+const MENUS: PackedStringArray = [MAIN_MENU, SETTINGS]
 
 ## The wrist screen (Keys.HOLO in any game scene).
 var holo: WristHolo
@@ -17,18 +19,26 @@ var info: InfoPanel
 var pause: PauseMenu
 ## The "what you're looking at" card (HudSlots look hints).
 var look: LookHints
+## The sound desk (buses, rooms, volumes) and the music.
+var mix: SoundMix
+var music: MusicBox
 
 
 func register_module() -> void:
 	Router.register_scene(MAIN_MENU, "res://modules/ui/internal/main_menu.tscn")
 	Router.register_scene(SETTINGS, "res://modules/ui/internal/settings_menu.tscn")
-	Settings.register("audio", {"master": 1.0, "effects": 1.0})
+	Settings.register("audio", SoundMix.DEFAULTS)
 	Settings.register(TerminalKit.TEXT_SECTION, {TerminalKit.TEXT_KEY: TerminalKit.TEXT_DEFAULT})
 	Settings.register(AlienSky.SECTION, {AlienSky.KEY: AlienSky.DEFAULT_HOUR})
 	Shots.register("main_menu", MAIN_MENU)
 	Shots.register("settings", SETTINGS)
 	Settings.changed.connect(_on_setting_changed)
 	apply_settings()
+	mix = SoundMix.new()
+	add_child(mix)
+	if Flags.is_on(MusicBox.FLAG):
+		music = MusicBox.new()
+		add_child(music)
 	holo = WristHolo.new()
 	add_child(holo)
 	info = InfoPanel.new()
@@ -54,7 +64,10 @@ func unregister_module() -> void:
 
 
 ## Off to a menu: the wrist screen goes (it lives on its own layer, over any scene).
-func _on_scene_changed(_id: String) -> void:
+func _on_scene_changed(id: String) -> void:
+	# A place with music of its own asks for it itself; anywhere else keeps what is playing.
+	if id in MENUS:
+		MusicBox.set_mood("menu")
 	if holo and holo.is_open and not holo.allowed():
 		holo.close()
 
@@ -76,16 +89,7 @@ func post_notice(text: String) -> void:
 
 
 func apply_settings() -> void:
-	var master: float = Settings.get_value("audio", "master")
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master, 0.0001)))
-	if AudioServer.get_bus_index(Sfx.BUS) < 0:
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, Sfx.BUS)
-		AudioServer.set_bus_send(i, &"Master")
-	var effects: Variant = Settings.get_value("audio", "effects")
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(Sfx.BUS),
-			linear_to_db(maxf(float(effects if effects != null else 1.0), 0.0001)))
+	SoundMix.apply_settings()
 
 
 func _on_setting_changed(_section: String, _key: String, _value: Variant) -> void:

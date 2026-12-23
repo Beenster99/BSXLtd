@@ -15,7 +15,7 @@ extends Node3D
 ## legs tucked as it flies on its thrusters, the tool arm reaching the work by IK.
 
 const Look := preload("res://modules/bots/internal/bot_look.gd")
-const Sounds := preload("res://modules/bots/internal/bot_sounds.gd")
+const OwnSounds := preload("res://modules/bots/internal/bot_sounds.gd")
 const Types := preload("res://modules/bots/api/bot_types.gd")
 
 ## How many cradles the bay has (two rows of eight).
@@ -196,17 +196,19 @@ func _make(b: Dictionary, key: String) -> Dictionary:
 	e.lines = lines
 	# Its hum, and its tool's voice.
 	var hum := AudioStreamPlayer3D.new()
-	hum.stream = Sounds.stream("hover_" + str(t.family))
-	hum.volume_db = -20.0
+	hum.stream = OwnSounds.stream("hover_" + str(t.family))
+	hum.volume_db = -15.0
 	hum.max_distance = 28.0
 	hum.unit_size = 3.0
 	look.add_child(hum)
+	SoundMix.follow(hum)
 	e.hum = hum
 	var tool := AudioStreamPlayer3D.new()
-	tool.volume_db = -14.0
+	tool.volume_db = -9.0
 	tool.max_distance = 30.0
 	tool.unit_size = 3.0
 	look.add_child(tool)
+	SoundMix.follow(tool)
 	e.tool = tool
 	e.tool_sound = ""
 	return e
@@ -384,20 +386,29 @@ func _sound(e: Dictionary, welding: bool, riveting: bool, bolting: bool, scannin
 		hum.play(randf() * 1.5)
 	elif not want_hum and hum.playing:
 		hum.stop()
+	# On and off the charger, and pleased with itself when a job is done.
+	var was_kind := str(e.get("kind_was", kind))
+	e.kind_was = kind
+	if was_kind != kind and hum.is_inside_tree():
+		if kind == "charge":
+			Sounds.play("bot.charge", e.look, -12.0, randf_range(0.95, 1.05), 3.0, 30.0)
+		elif was_kind not in ["charge", "service", ""]:
+			Sounds.play("bot.done" if randf() < 0.5 else "bot.chirp", e.look, -15.0, randf_range(0.9, 1.15), 3.0, 30.0)
 	var tool := e.tool as AudioStreamPlayer3D
 	var want := "weld" if welding else ("bolt" if bolting else ("scan" if scanning else ""))
 	if riveting and fmod(float(e.t), 0.7) < 0.03 and tool.is_inside_tree():
-		tool.stream = Sounds.stream("rivet")
+		tool.stream = OwnSounds.stream("rivet")
 		tool.play()
 		e.tool_sound = "rivet"
 		return
 	if want != str(e.tool_sound):
+		var was := str(e.tool_sound)
 		e.tool_sound = want
 		if want == "":
-			if tool.stream != Sounds.stream("rivet"):
+			if was != "rivet":   # a rivet rings out
 				tool.stop()
 		elif tool.is_inside_tree():
-			tool.stream = Sounds.stream(want)
+			tool.stream = OwnSounds.stream(want)
 			tool.play()
 
 

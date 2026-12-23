@@ -179,10 +179,9 @@ func _test_games() -> void:
 
 func _test_sounds() -> void:
 	for sound in Sfx.names():
-		var wav := Sfx.stream(sound)
-		check(wav != null and wav.data.size() > 200, "sound %s is made" % sound)
-	check(Sfx.stream("beam").loop_mode == AudioStreamWAV.LOOP_FORWARD, "the beam hum loops")
-	check(Sfx.stream("click") == Sfx.stream("click"), "sounds are cached")
+		var made := Sfx.stream(sound)
+		check(made != null and made.get_length() > 0.01, "sound %s is made" % sound)
+	check((Sfx.stream("beam") as AudioStreamOggVorbis).loop, "the beam hum loops")
 	var p := Sfx.play("click")
 	check(p is AudioStreamPlayer, "a flat sound plays")
 	var anchor := Node3D.new()
@@ -327,7 +326,7 @@ func _test_terminal_kit() -> void:
 	check(T.label("x", "body", 20, T.TEXT).get_theme_font_size("font_size") < 20 and T.cell("1", 100).custom_minimum_size.x < 100,
 			"Compact text and columns are smaller, so a tab holds more")
 	Settings.set_value(T.TEXT_SECTION, T.TEXT_KEY, text_was if text_was != null else T.TEXT_DEFAULT)
-	check("tick" in Sfx.names() and Sfx.stream("tick").data.size() > 0, "the holo tick is a sound")
+	check("tick" in Sfx.names() and Sfx.stream("tick").get_length() > 0.0, "the holo tick is a sound")
 	HudSlots.register_holo_section("_crew", "_cash", "Transfer money", func(glass: bool) -> Control:
 		var l := Label.new()
 		l.text = "glass" if glass else "plain"

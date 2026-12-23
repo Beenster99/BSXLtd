@@ -126,6 +126,8 @@ func damage_connection(c: ConnectionData, amount: float) -> bool:
 		return false
 	model.drop_connection(c)
 	joint_broken.emit(c)
+	if YardSounds.enabled():
+		Sounds.play("tool.joint_break", joint_position(c), -5.0, 1.0 if c.kind != ConnectionData.Kind.WELD else 0.86)
 	_split()
 	return true
 
@@ -157,6 +159,8 @@ func _split() -> void:
 		piece.linear_velocity = linear_velocity
 		piece.angular_velocity = angular_velocity
 		piece_freed.emit(piece)
+		if YardSounds.enabled():
+			Sounds.play("tool.piece_free", piece.to_global(piece.center_of_mass), -5.0, clampf(1.2 - log(maxf(piece.mass, 1.0)) * 0.05, 0.75, 1.15))
 	if not freeze:
 		_weigh()
 

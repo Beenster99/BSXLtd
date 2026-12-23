@@ -83,6 +83,8 @@ func setup(design_bus: DesignBus, wall_planes: Array[Dictionary]) -> void:
 	add_child(holo)
 	holo.setup(bus)
 	holo.share()
+	# The table hums under its picture.
+	Sounds.loop("design.table", holo, -16.0, 2.5, 18.0)
 	_add_use_body()
 	for w in wall_planes:
 		_add_wall(w)
@@ -134,6 +136,7 @@ func open_console() -> void:
 	HudSlots.claim_pointer(POINTER)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	console.plan.frame_all.call_deferred()
+	Sounds.play("design.open", null, -10.0)
 	console_opened.emit()
 
 
@@ -142,6 +145,7 @@ func close_console() -> void:
 		return
 	console.visible = false
 	HudSlots.release_pointer(POINTER)
+	Sounds.play("design.close", null, -10.0)
 	console_closed.emit()
 
 
@@ -162,6 +166,7 @@ func open_walk() -> void:
 	walk.camera.current = true
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Sounds.play("design.walk_in", null, -8.0)
 	walk_opened.emit()
 
 
@@ -178,6 +183,7 @@ func close_walk() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	open_console()
 	HudSlots.release_pointer(WALK_POINTER)
+	Sounds.play("design.walk_out", null, -8.0)
 	walk_closed.emit()
 
 
