@@ -4,7 +4,7 @@ extends AudioStreamPlayer3D
 ## Salvage's own is sampled and stays there) that spins up, runs
 ## and winds down, with the hammer's rattle over it while the socket bites a joint. It sits
 ## on the socket's head, so you hear other players' sockets where they are working, and
-## goes through the "Tools" bus (AudioMix: a low-pass inside World, heard through the suit).
+## takes on the room or the suit's muffle where it is (SoundMix.follow).
 ##
 ## No two bolts sound the same: each pull of the trigger picks one of three motors and one
 ## of its spin-ups (never the last one again), a pitch and a level, and the rattle starts at
@@ -13,13 +13,10 @@ extends AudioStreamPlayer3D
 ## metal groans under the load (the bank's tool.socket_groan, AU2; ToolSounds' made creak until
 ## a recording fills its folder), for everyone.
 ##
-## Clips are in assets/sounds/socket: run_<motor><n> is a spin-up followed by the motor's
-## loop (the loop points are in the file), stop_<motor><n> a wind-down, rattle the hammer's
-## loop. Presentation only: ToolController feeds it on every machine from the rig's tool
+## Clips are Sounds' tool.socket_*: run (a motor's loop), stop (its wind-down) and rattle (the
+## hammer's loop), a take for each motor. Presentation only: ToolController feeds it on every machine from the rig's tool
 ## state (`feed`), nothing is sent.
 
-## The bus every tool emitter plays through: a low-pass, the suit (AudioMix.TOOLS, in World).
-const MUFFLE_BUS := &"Master"
 ## Each motor's spin-ups (with its loop) and wind-downs.
 const MOTORS := {
 	"a": {"runs": ["run_a1", "run_a2"], "stops": ["stop_a1", "stop_a2"]},
@@ -51,13 +48,6 @@ const MOTORS := {
 @export var strain_time: float = 0.3
 ## Seconds the running motor fades under its wind-down when the trigger is let go.
 @export var stop_fade: float = 0.06
-## The suit's low-pass on tool sounds, in Hz (20000 = none). Shared by the bus.
-@export var muffle_hz: float = 1800.0:
-	set(value):
-		muffle_hz = value
-		if is_inside_tree():
-			muffle_bus(value)
-
 ## Is the trigger held (as last fed)? Read by tests.
 var held := false
 ## Smoothed 0..1: how far the rattle is in, how far the motor is bogged down.
@@ -85,7 +75,6 @@ var _fading: Array = []
 var _stop_ids: Array[int] = []
 var _rng := RandomNumberGenerator.new()
 
-static var _clips := {}
 
 
 func _ready() -> void:
@@ -93,25 +82,20 @@ func _ready() -> void:
 	var poly := AudioStreamPolyphonic.new()
 	poly.polyphony = 8
 	stream = poly
-	bus = muffle_bus(muffle_hz)
+	SoundMix.follow(self)
 	unit_size = 2.0          # m: full level within 2 m (your own tool), quieter beyond
 	max_distance = 60.0      # m: other players' sockets are heard within this (as every ToolVoice)
 	doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 	_rng.randomize()
 
 
-## The tool bus (AudioMix builds it, a 12 dB/octave low-pass sent to World), its low-pass set
-## to `cutoff_hz`.
-static func muffle_bus(cutoff_hz: float) -> StringName:
-	return Sfx.bus()
-
-
 static func clip(clip_name: String) -> AudioStream:
-	if not _clips.has(clip_name):
-		# Made sounds stand in for Void Salvage's recordings, which never come to BSX.
-		var made := "socket.run" if clip_name.begins_with("run_") else ("socket.stop" if clip_name.begins_with("stop_") else "socket.rattle")
-		_clips[clip_name] = YardToolSounds.stream(made)
-	return _clips[clip_name]
+	# Each of the three motors has its own made run and wind-down (Void Salvage's recordings
+	# never come to BSX).
+	if clip_name.begins_with("run_") or clip_name.begins_with("stop_"):
+		var motor_no := "abc".find(clip_name.get_slice("_", 1).left(1))
+		return Sounds.take("tool.socket_run" if clip_name.begins_with("run_") else "tool.socket_stop", maxi(motor_no, 0))
+	return YardToolSounds.stream("socket.rattle")
 
 
 ## Called every physics step the socket is in hand: the trigger, whether it is on a joint,

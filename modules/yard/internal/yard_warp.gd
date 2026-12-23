@@ -111,11 +111,11 @@ func _start(of_ship: Node3D, dir: Vector3, with_sound: bool) -> void:
 		var p := AudioStreamPlayer3D.new()
 		p.name = "Sound"
 		p.stream = Bank.stream("warp_jump")
-		p.bus = Sfx.bus()
 		p.volume_db = volume_db
 		p.unit_size = 30.0
 		p.max_distance = sound_range
 		add_child(p)
+		p.bus = SoundMix.bus_at(p.global_position)
 		p.play()
 
 

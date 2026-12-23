@@ -1,6 +1,6 @@
 extends ModuleTest
-## The yard's first sound pass (YardSounds, YardSoundBank): every made sound is there and not
-## silent, loops loop, the station gets its sounds under yard.sounds, the ambience runs, the
+## The yard's first sound pass (YardSounds, YardSoundBank): every sound is there,
+## loops loop, the station gets its sounds under yard.sounds, the ambience runs, the
 ## airlock's cycle beeps, runs its doors and pumps, and the bots and ships carry hums.
 ##   tools/run_tests.sh yard
 
@@ -25,9 +25,11 @@ func run_tests() -> void:
 	if sounds == null:
 		station.queue_free()
 		return
-	check(sounds.station_hum.playing and sounds.station_hum.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+	check(sounds.station_hum.playing and (sounds.station_hum.stream as AudioStreamOggVorbis).loop,
 			"life support hums inside")
 	_airlock(station, sounds)
+	_rooms(station, sounds)
+	await _knock(sounds)
 	# Busy stores: the bots and haulers get hums.
 	station.call("start_demo_contract")
 	for i in 12:
@@ -40,6 +42,7 @@ func run_tests() -> void:
 	check(kinds.has("bot_hover"), "a stores bot hums")
 	station.queue_free()
 	await frames(2)
+	check(not SoundMix.place.is_valid(), "the desk forgets the station when it goes")
 
 	Flags.set_flag(YardSounds.FLAG, false)
 	var quiet := (load(YardBus.SCENE_PATH) as PackedScene).instantiate() as Node3D
@@ -53,23 +56,51 @@ func run_tests() -> void:
 
 func _bank() -> void:
 	for sound: String in Bank.names():
-		var wav := Bank.stream(sound)
-		var ok := wav != null and wav.data.size() > 2000
-		var peak := 0
-		if ok:
-			for i in range(0, wav.data.size() - 1, 2):
-				peak = maxi(peak, absi(wav.data.decode_s16(i)))
-		check(ok and peak > 8000, "%s is made and not silent" % sound)
-		if sound in Bank.LOOPS:
-			check(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_end == wav.data.size() / 2,
-					"%s loops" % sound)
-			# The seam: the last sample runs on into the first no harder than any step inside.
-			var biggest := 0
-			for i in range(2, wav.data.size() - 1, 2):
-				biggest = maxi(biggest, absi(wav.data.decode_s16(i) - wav.data.decode_s16(i - 2)))
-			var seam := absi(wav.data.decode_s16(wav.data.size() - 2) - wav.data.decode_s16(0))
-			check(seam <= biggest, "%s loops without a click (%d, inside up to %d)" % [sound, seam, biggest])
-	check(Bank.stream("door_motor") == Bank.stream("door_motor"), "made once")
+		var made := Bank.stream(sound) as AudioStreamOggVorbis
+		check(made != null and made.get_length() > 0.02, "%s is there" % sound)
+		check(made != null and made.loop == (sound in Bank.LOOPS), "%s loops only if it should" % sound)
+
+
+## The rooms: the desk knows which one it is in, the beds change over, a lock's air goes.
+func _rooms(station: Node3D, sounds: YardSounds) -> void:
+	check(SoundMix.place.is_valid() and SoundMix.place.call(station.to_global(Vector3(0, 1.7, -13))) == "design",
+			"the sound desk knows the design room")
+	check(SoundMix.place.call(station.to_global(Vector3(0, 0, -60))) == "", "and the dock")
+	check(SoundMix.bus_at(station.to_global(Vector3(0, 1.7, -13))) == SoundMix.INSIDE
+			and SoundMix.bus_at(station.to_global(Vector3(0, 0, -60))) == SoundMix.OUTSIDE, "a sound takes its room's side")
+	var bed: AudioStreamPlayer = sounds.beds["room.design"]
+	sounds.call("_fade", bed, true, -20.0, 5.0)
+	check(bed.playing and is_equal_approx(bed.volume_db, -20.0), "a room's bed comes up")
+	sounds.call("_fade", bed, false, -20.0, 5.0)
+	check(not bed.playing, "and stops altogether when you have left")
+	check(YardSounds.air_in(0, false, 0.0) == 1.0 and YardSounds.air_in(3, true, 0.75) == 0.25
+			and YardSounds.air_in(1, true, 0.0) == 0.0, "the lock's air goes as it pumps")
+	var before := int(sounds.played.get("hit.heavy", 0))
+	sounds.knock(station.to_global(Vector3(0, 1, -13)), 4.0, 2000.0)
+	check(int(sounds.played.get("hit.heavy", 0)) == before + 1, "a heavy piece knocks heavily")
+
+
+## A loose piece run into a wall knocks once.
+func _knock(sounds: YardSounds) -> void:
+	var wall := StaticBody3D.new()
+	var piece := YardWorkpiece.new()
+	for b: CollisionObject3D in [wall, piece]:
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		b.add_child(shape)
+	add_child(wall)
+	add_child(piece)
+	wall.global_position = Vector3(0, 500, 0)
+	piece.global_position = Vector3(0, 500, 2)
+	piece.mass = 200.0
+	piece.linear_velocity = Vector3(0, 0, -4)
+	sounds.call("_listen_to_loose")
+	var before := int(sounds.played.get("hit.medium", 0))
+	for i in 60:
+		await get_tree().physics_frame
+	check(int(sounds.played.get("hit.medium", 0)) > before, "a loose piece knocks on what it hits")
+	wall.queue_free()
+	piece.queue_free()
 
 
 func _airlock(station: Node3D, sounds: YardSounds) -> void:

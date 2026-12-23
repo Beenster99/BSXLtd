@@ -46,6 +46,7 @@ class Crewmate:
 	var avatar: YardAvatar
 	var tools: Dictionary = {}  # tool id -> YardTool
 	var shown_tool := ""
+	var using := false
 	var _last := Vector3.ZERO
 	var _seen := false
 
@@ -91,10 +92,24 @@ class Crewmate:
 			avatar.tool_override = tools.get(shown_tool)
 			if shown_tool != "":
 				(tools[shown_tool] as YardTool).visible = true
+		var was := using
+		using = shown_tool != "" and bool(held.get("using", false))
+		if was and not using and tools.get(shown_tool) is YardRiveter and (tools[shown_tool] as YardTool).tool_voice:
+			(tools[shown_tool] as YardTool).tool_voice.punch()
 		if shown_tool != "":
 			(tools[shown_tool] as YardTool).set_working(bool(held.get("using", false)), false)
 			if tools[shown_tool] is YardFastener:
 				(tools[shown_tool] as YardFastener).fastening = bool(held.get("using", false))
+
+	## Their tool's voice, as their own hands feed it: running while they use it.
+	func _physics_process(_delta: float) -> void:
+		var tool := tools.get(shown_tool) as YardTool
+		if tool == null or not visible:
+			return
+		if tool is YardSocket and (tool as YardSocket).voice:
+			(tool as YardSocket).voice.feed(using, using, false)
+		elif tool.tool_voice:
+			tool.tool_voice.feed(using, using, using, 0.5, 1.0, 1.0)
 
 	## The pose from where the movers put the body and the head this frame.
 	func follow(delta: float) -> void:

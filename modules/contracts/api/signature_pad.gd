@@ -84,6 +84,7 @@ func _on_pad_input(e: InputEvent) -> void:
 		_drawing = (e as InputEventMouseButton).pressed
 		if _drawing and strokes.size() < MAX_STROKES:
 			strokes.append(PackedVector2Array([_norm((e as InputEventMouseButton).position, sz)]))
+			Sounds.play("ui.scribble", null, -12.0)
 		_changed()
 		_pad.accept_event()
 	elif e is InputEventMouseMotion and _drawing and not strokes.is_empty():
