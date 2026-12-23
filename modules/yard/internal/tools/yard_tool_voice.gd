@@ -153,7 +153,7 @@ func _ready() -> void:
 	var poly := AudioStreamPolyphonic.new()
 	poly.polyphony = 8
 	stream = poly
-	bus = Sfx.bus()
+	SoundMix.follow(self)
 	unit_size = hear_unit
 	max_distance = hear_range
 	doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
