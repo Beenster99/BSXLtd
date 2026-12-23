@@ -55,7 +55,7 @@ static func scan(root: Node) -> Array[Dictionary]:
 		_compare(list, others, tris, pairs, seen)
 	var boxes: Array[MeshInstance3D] = []
 	for mi in meshes:
-		if mi.mesh is BoxMesh:
+		if mi.mesh is BoxMesh or mi.mesh.has_meta(SoftBox.SIZE_META):
 			boxes.append(mi)
 	# (Boxes joined into one mesh say where they were: {BOXES_META: Array[AABB]} on their parent.)
 	var joined: Array[Array] = []
@@ -94,7 +94,7 @@ static func _buried(point: Vector3, boxes: Array[MeshInstance3D], joined: Array[
 				return true
 	for b in boxes:
 		var local := b.global_transform.affine_inverse() * point
-		var half := (b.mesh as BoxMesh).size * 0.5
+		var half := ((b.mesh as BoxMesh).size if b.mesh is BoxMesh else b.mesh.get_meta(SoftBox.SIZE_META) as Vector3) * 0.5
 		if absf(local.x) < half.x and absf(local.y) < half.y and absf(local.z) < half.z:
 			return true
 	return false

@@ -66,6 +66,8 @@ static func haze(c: Color) -> StandardMaterial3D:
 
 ## A box, sphere or cylinder mesh instance under `parent`.
 static func box(parent: Node3D, size: Vector3, at: Vector3, mat: Material, name := "") -> MeshInstance3D:
+	if minf(size.x, minf(size.y, size.z)) >= 0.03 and Flags.is_on(YardBus.RICH_GEOMETRY):   # (not floor paint)
+		return _put(parent, SoftBox.mesh(size), at, mat, name)
 	var bm := BoxMesh.new()
 	bm.size = size
 	return _put(parent, bm, at, mat, name)
