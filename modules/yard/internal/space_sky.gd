@@ -13,7 +13,7 @@ const SkyShader := preload("res://modules/yard/internal/shaders/space_sky.gdshad
 
 ## Where the sun is (the way its light travels is the opposite).
 @export var sun_direction := Vector3(0.55, 0.45, -0.35)
-@export var sun_energy := 2.4
+@export var sun_energy := 2.0
 
 ## Bloom per level, finest to widest.
 const GLOW_LEVELS: Array[float] = [0.6, 0.9, 0.8, 0.55, 0.4, 0.3, 0.2]

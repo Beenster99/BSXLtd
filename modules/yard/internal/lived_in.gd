@@ -8,6 +8,8 @@ extends RefCounted
 ## the moving parts (fan, flicker) animate in `Ticker`.
 
 const Kit := preload("res://modules/yard/internal/yard_kit.gd")
+const Props := preload("res://modules/yard/internal/rich_props.gd")
+const DetailMesh := preload("res://modules/yard/internal/detail_mesh.gd")
 
 
 class Ticker extends Node3D:
@@ -72,12 +74,23 @@ func build(kit, root: Node3D) -> Node3D:
 	_steam(ticker, Vector3(3.8, 1.6, 0.6))
 	# (On Void Salvage's mess tables, with the room detail pass, a little higher.)
 	var mug_y := 0.8605 if Flags.is_on(YardBus.ROOM_DETAIL) else 0.83
+	var rich := Flags.is_on(YardBus.RICH_GEOMETRY)
+	var props := Props.new(k)
+	var dm := DetailMesh.new()
 	for z: float in [3.5, 7.0]:
 		for m in 3:
 			var mc: Color = [Color(0.85, 0.85, 0.82), Color(0.2, 0.4, 0.7), Color(0.75, 0.25, 0.2)][m]
-			k.box(Vector3(0.08, 0.1, 0.08), Vector3(5.0 + m * 0.9, mug_y, z + (m - 1) * 0.25), k.paint(mc, 0.0, 0.4), false)
-	_plant(k, Vector3(8.2, 0.0, 10.9))
-	_plant(k, Vector3(19.0, 0.0, 10.9))
+			var at := Vector3(5.0 + m * 0.9, mug_y, z + (m - 1) * 0.25)
+			if rich:
+				props.call("mug", dm, k.paint(mc, 0.0, 0.4), at - Vector3(0, 0.05, 0), m * 2.1)
+			else:
+				k.box(Vector3(0.08, 0.1, 0.08), at, k.paint(mc, 0.0, 0.4), false)
+	for at: Vector3 in [Vector3(8.2, 0.0, 10.9), Vector3(19.0, 0.0, 10.9)]:
+		if rich:
+			k.solid(Vector3(0.5, 0.5, 0.5), at + Vector3(0, 0.25, 0))
+			props.call("plant", dm, at, k.paint(Color(0.62, 0.36, 0.24), 0.0, 0.85), k.paint(Color(0.12, 0.08, 0.06), 0.0, 0.95), k.paint(Color(0.2, 0.48, 0.22), 0.0, 0.7), int(at.x * 10.0))
+		else:
+			_plant(k, at)
 	for i in 3:
 		var jc: Color = [Kit.ORANGE, Color(0.2, 0.3, 0.45), Color(0.3, 0.32, 0.3)][i]
 		k.box(Vector3(0.12, 0.85, 0.42), Vector3(19.3, 1.35, 1.3 + i * 1.2), k.paint(jc, 0.0, 0.85, "plastic_textured"), false)
@@ -86,7 +99,14 @@ func build(kit, root: Node3D) -> Node3D:
 	# condensate pipe, dust in the light.
 	for x: float in [16.4, 24.8, 33.5, 42.7, 52.0, 62.4]:
 		k.box(Vector3(1.6, 0.004, 54.0), Vector3(x, 0.004, -33.0), k.paint(Color(0.38, 0.4, 0.42), 0.3, 0.75), false)
-	for p in 6:
+	if rich:
+		k.solid(Vector3(1.24, 0.9, 1.04), Vector3(80.5, 0.45, -8.0))
+		dm.add(props.call("prop", "pallets"), Transform3D(Basis.IDENTITY, Vector3(80.5, 0.0, -8.0)))
+	var things := Node3D.new()
+	things.name = "Things"
+	ticker.add_child(things)
+	dm.commit(things, "Things", false, 40.0)
+	for p in (0 if rich else 6):
 		var at := Vector3(80.5, 0.07 + p * 0.15, -8.0)
 		k.box(Vector3(1.2, 0.14, 1.0), at, k.paint(Color(0.55, 0.42, 0.26), 0.0, 0.9), false)
 	k.span(Vector3(83.6, 0.0, -12.2), Vector3(83.8, 14.0, -12.0), copper, false)
@@ -128,7 +148,7 @@ func _steam(parent: Node3D, at: Vector3) -> void:
 	grow.add_point(Vector2(1, 2.2))
 	p.scale_amount_curve = grow
 	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.35))
+	fade.set_color(0, Color(1, 1, 1, 0.13))
 	fade.set_color(1, Color(1, 1, 1, 0.0))
 	p.color_ramp = fade
 	p.mesh = _puff()

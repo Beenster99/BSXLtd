@@ -65,13 +65,14 @@ func build(kit, hull: Material, wall: Material, dark: Material, orange: Material
 	# Roof trusses and lamps under each storey's ceiling (no shadows; the hall's bounce light
 	# does the rest). Over the well the lamps hang from the roof.
 	var ceilings := [DECK_Y - DECK_T, HEIGHT]
+	var rich := Flags.is_on(YardBus.RICH_GEOMETRY)   # (RichStores hangs lattice trusses there instead)
 	for c: float in ceilings:
-		for x: float in [20.5, 29.0, 38.0, 47.0, 58.5]:   # over the racks, lamps between
+		for x: float in ([] if rich else [20.5, 29.0, 38.0, 47.0, 58.5]):   # over the racks, lamps between
 			k.box(Vector3(0.4, 0.5, Z_BACK - Z_YARD - 1.4), Vector3(x, c - 0.27, (Z_YARD + Z_BACK) * 0.5 + 0.5), dark, false)
 		for lx: float in [16.4, 24.8, 33.5, 42.7, 52.0, 62.4]:   # over the aisles
 			for lz: float in [-56.0, -42.0, -28.0, -14.0]:
 				_lamp(k, Vector3(lx, c, lz), c - (DECK_Y if c > DECK_Y else 0.0))
-	for x: float in [70.0, 78.0]:
+	for x: float in ([] if rich else [70.0, 78.0]):
 		k.box(Vector3(0.4, 0.9, Z_BACK - Z_YARD - 0.8), Vector3(x, HEIGHT - 0.47, (Z_YARD + Z_BACK) * 0.5 + 0.2), dark, false)
 	for lz: float in [-56.0, -42.0, -28.0, -14.0]:
 		_lamp(k, Vector3(75.0, HEIGHT, lz), HEIGHT - DECK_Y)

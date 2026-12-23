@@ -18,6 +18,8 @@ const OK_META := "gfx_coplanar_ok"
 const BURIED_PROBE := 0.01
 ## Downward faces lower than this are under the ground, m.
 const GROUND := 0.05
+## Set on a node whose boxes were joined into one mesh: where each was (its own space).
+const BOXES_META := &"gfx_solid_boxes"
 
 
 ## Every flickering pair under root, biggest overlap first.
@@ -55,10 +57,15 @@ static func scan(root: Node) -> Array[Dictionary]:
 	for mi in meshes:
 		if mi.mesh is BoxMesh:
 			boxes.append(mi)
+	# (Boxes joined into one mesh say where they were: {BOXES_META: Array[AABB]} on their parent.)
+	var joined: Array[Array] = []
+	for n in [root] + root.find_children("*", "Node3D", true, false):
+		if n is Node3D and n.has_meta(BOXES_META):
+			joined.append([(n as Node3D).global_transform.affine_inverse(), n.get_meta(BOXES_META)])
 	var out: Array[Dictionary] = []
 	for k: String in pairs:
 		var p: Dictionary = pairs[k]
-		if float(p.area) < MIN_OVERLAP or _buried(p.at + (p.normal as Vector3) * BURIED_PROBE, boxes):
+		if float(p.area) < MIN_OVERLAP or _buried(p.at + (p.normal as Vector3) * BURIED_PROBE, boxes, joined):
 			continue
 		var ids := k.split(":")
 		out.append({"a": meshes[int(ids[0])].get_path(), "b": meshes[int(ids[1])].get_path(),
@@ -79,7 +86,12 @@ static func describe(hits: Array[Dictionary], most := 20) -> String:
 
 
 ## True when a point is inside one of the solid boxes (so a face there can't be seen).
-static func _buried(point: Vector3, boxes: Array[MeshInstance3D]) -> bool:
+static func _buried(point: Vector3, boxes: Array[MeshInstance3D], joined: Array[Array] = []) -> bool:
+	for j in joined:
+		var at: Vector3 = (j[0] as Transform3D) * point
+		for b: AABB in j[1]:
+			if b.has_point(at):
+				return true
 	for b in boxes:
 		var local := b.global_transform.affine_inverse() * point
 		var half := (b.mesh as BoxMesh).size * 0.5

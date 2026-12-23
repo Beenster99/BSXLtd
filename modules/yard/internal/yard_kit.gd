@@ -34,6 +34,9 @@ var lamps: Array[Dictionary] = []
 ## Middle planes of the opaque walls, floors and ceilings (quads of four corners, station
 ## space): what the renderer may skip drawing behind (occluder()).
 var solid_faces := PackedVector3Array()
+## Solid, see-through-nowhere slabs (walls, floors): what hides the rooms behind them, for the
+## station's occluder.
+var opaque: Array[AABB] = []
 
 
 func _init(parent: Node3D, body_name := "Body") -> void:
@@ -134,13 +137,24 @@ func slab(a: Vector3, b: Vector3, mat: Material, tile := 6.0, solid := true) -> 
 	var lo := Vector3(minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z))
 	var hi := Vector3(maxf(a.x, b.x), maxf(a.y, b.y), maxf(a.z, b.z))
 	if solid:
-		span(lo, hi, mat).visible = false
+		self.solid((hi - lo).abs(), (lo + hi) * 0.5)
+		if not _see_through(mat):
+			opaque.append(AABB(lo, hi - lo))
+			hides(lo, hi)
 	var nx := maxi(1, ceili((hi.x - lo.x) / tile))
 	var nz := maxi(1, ceili((hi.z - lo.z) / tile))
 	var step := Vector3((hi.x - lo.x) / nx, hi.y - lo.y, (hi.z - lo.z) / nz)
 	for i in nx:
 		for j in nz:
-			box(step, lo + Vector3((i + 0.5) * step.x, step.y * 0.5, (j + 0.5) * step.z), mat, false)
+			var t := box(step, lo + Vector3((i + 0.5) * step.x, step.y * 0.5, (j + 0.5) * step.z), mat, false)
+			t.set_meta(&"yard_tile", true)   # laid edge to edge (StaticMerge joins it plain)
+
+
+func _see_through(mat: Material) -> bool:
+	if mat == _paints.get("glass"):
+		return true
+	var sm := mat as StandardMaterial3D
+	return sm != null and sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
 
 
 ## A box from corner `a` to corner `b` (station space).
@@ -182,19 +196,14 @@ func _wall_piece(along_x: bool, at: float, a: float, b: float, y0: float, y1: fl
 		thick: float) -> void:
 	if b - a < 0.001 or y1 - y0 < 0.001:
 		return
-	if mat != _paints.get("glass"):
-		if along_x:
-			hides(Vector3(a, y0, at), Vector3(b, y1, at))
-		else:
-			hides(Vector3(at, y0, a), Vector3(at, y1, b))
 	if along_x:
 		slab(Vector3(a, y0, at - thick * 0.5), Vector3(b, y1, at + thick * 0.5), mat)
 	else:
 		slab(Vector3(at - thick * 0.5, y0, a), Vector3(at + thick * 0.5, y1, b), mat)
 
 
-## An upright or level face from corner `a` to corner `b` (flat along one axis) that nothing
-## shows through. Drawn in OCCLUDER_INSET from its edges, so it never hides a thing seen past one.
+## A flat box (or face) from corner `a` to corner `b` that nothing shows through: its middle
+## plane goes into the occluder. Drawn in OCCLUDER_INSET from its edges, so it never hides a thing seen past one.
 func hides(a: Vector3, b: Vector3) -> void:
 	var lo := a.min(b)
 	var hi := a.max(b)

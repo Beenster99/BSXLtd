@@ -33,6 +33,9 @@ const CASE_OUT := 0.05
 const UNDER := 0.022
 
 var dm := DetailMesh.new()
+## Every plain wall panel between two seams, clear of the ribs and the vents, for what hangs on
+## them (RichRooms): {wall, side, at (m along it), room, top (the room's ceiling, m)}.
+var panels: Array[Dictionary] = []
 var _seam: Material
 var _bolt: Material
 var _rib: Material
@@ -141,6 +144,8 @@ func _wall_face(w: Dictionary, side: float) -> void:
 	if pos < to:
 		solid.append([pos, to])
 	var n := 0
+	var fitted: Array[float] = []   # where a rib or a vent stands
+	var bays: Array[float] = []
 	for s: Array in solid:
 		var sa: float = s[0]
 		var sb: float = s[1]
@@ -149,9 +154,15 @@ func _wall_face(w: Dictionary, side: float) -> void:
 		for yr: float in rows:
 			_on_face(w, side, _seam, (sa + sb) * 0.5, yr, sb - sa, 0.025, SEAM_OUT - 0.0015, 0.0, 0.0006)
 		var x := sa + _pitch
+		var bay := sa + _pitch * 0.5
+		while bay + _pitch * 0.5 <= sb + 0.01:
+			bays.append(bay)
+			bay += _pitch
 		while x < sb - 0.3:
 			n += 1
 			if room_beside(w, side, x) != "":
+				if n % (RIB_EVERY) == 0 and int(roundf(x / _pitch)) % (RIB_EVERY * 2) == 0:
+					fitted.append(x + _pitch * 1.5)
 				_seam_at(w, side, x, y0, top, rows, n % RIB_EVERY == 0 and not screens and x > sa + 0.5 and x < sb - 0.5, corridor, sb)
 			x += _pitch
 		if not corridor:
@@ -159,6 +170,9 @@ func _wall_face(w: Dictionary, side: float) -> void:
 			_on_face(w, side, _dark, (sa + sb) * 0.5, y0 + 0.071 + lift, sb - sa, 0.14, 0.014, 0.0, 0.0024)
 			if not screens:
 				_on_face(w, side, _rib, (sa + sb) * 0.5, top - UNDER - 0.05 - lift, sb - sa, 0.1, 0.05, 0.0, 0.003)
+	for b: float in bays:
+		if fitted.all(func(f: float) -> bool: return absf(f - b) > 0.8) and room_beside(w, side, b) != "":
+			panels.append({"wall": w, "side": side, "at": b, "room": room_beside(w, side, b), "top": top})
 	# Each opening cased in a steel frame (the corridor's doors have their own).
 	if not corridor:
 		for g: Array in gaps:

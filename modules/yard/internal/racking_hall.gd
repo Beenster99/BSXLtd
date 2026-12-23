@@ -10,6 +10,8 @@ extends Node3D
 
 const Look := preload("res://modules/yard/internal/yard_stock_look.gd")
 const Kit := preload("res://modules/yard/internal/yard_kit.gd")
+const Props := preload("res://modules/yard/internal/rich_props.gd")
+const DetailMesh := preload("res://modules/yard/internal/detail_mesh.gd")
 
 const RACK_BLUE := Color(0.2, 0.32, 0.55)
 const BEAM_ORANGE := Color(1.0, 0.5, 0.12)
@@ -272,6 +274,9 @@ func _build_rack(r: int) -> void:
 ## The gantry crane over the heavy cradles: rails on columns either side, a bridge and hoist.
 func _build_gantry() -> void:
 	var k = _kit
+	if Flags.is_on(YardBus.RICH_GEOMETRY):
+		_rich_gantry()
+		return
 	for r in YardRackStore.RACKS.size():
 		var rack: Dictionary = YardRackStore.RACKS[r]
 		if int(rack.kind) != YardRackStore.HEAVY:
@@ -296,6 +301,61 @@ func _build_gantry() -> void:
 		k.box(Vector3(1.0, 0.8, 1.2), up + Vector3(x + 0.8, rail_y + 0.2, bz), dark, false)
 		k.box(Vector3(0.04, 3.4, 0.04), up + Vector3(x + 0.8, rail_y - 1.9, bz), dark, false)
 		k.box(Vector3(0.5, 0.3, 0.3), up + Vector3(x + 0.8, rail_y - 3.75, bz), yellow, false)
+
+
+## The same gantries, built up (yard.rich_geometry): I-beam runways with haunched columns on
+## base plates, a twin-girder bridge on wheeled trucks, a hoist drum with its ropes and hook.
+func _rich_gantry() -> void:
+	var p = Props.new(_kit)
+	var dm := DetailMesh.new()
+	dm.cell = 30.0
+	for r in YardRackStore.RACKS.size():
+		var rack: Dictionary = YardRackStore.RACKS[r]
+		if int(rack.kind) != YardRackStore.HEAVY:
+			continue
+		var base := float(rack.base)
+		var x := float(rack.x)
+		var reach := float(rack.depth) + 0.9
+		var z0 := float(rack.z0)
+		var length := float(rack.bay) * YardRackStore.bays_of(r)
+		var rail := base + 9.6
+		var bz := z0 + float(rack.bay) * 4.0   # between two cradles' bots
+		for side: float in [-1.0, 1.0]:
+			var xr := x + side * reach
+			dm.i_beam(p.yellow, Vector3(xr, rail - 0.3, z0 - 0.5), Vector3(xr, rail - 0.3, z0 + length + 0.5), Vector2(0.4, 0.6))
+			dm.box(p.steel, Vector3(0.09, 0.08, length + 0.9), Vector3(xr, rail + 0.04, z0 + length * 0.5))
+			for e: float in [-0.45, length + 0.45]:
+				dm.box(p.hazard, Vector3(0.36, 0.36, 0.12), Vector3(xr, rail + 0.2, z0 + e))
+			var z := z0 - 0.3
+			while z <= z0 + length + 0.5:
+				_kit.solid(Vector3(0.42, 9.0, 0.42), Vector3(xr, base + 4.5, z))
+				dm.i_beam(p.yellow, Vector3(xr, base + 0.04, z), Vector3(xr, base + 9.0, z), Vector2(0.4, 0.42), Vector3.RIGHT)
+				dm.box(p.dark, Vector3(0.62, 0.04, 0.62), Vector3(xr, base + 0.025, z))
+				for sx: float in [-1.0, 1.0]:
+					for sz: float in [-1.0, 1.0]:
+						dm.bolt(p.steel, Vector3(xr + sx * 0.26, base + 0.045, z + sz * 0.26), Vector3.UP, 0.03, 0.04)
+				for e: float in [-1.0, 1.0]:
+					if z + e > z0 - 0.5 and z + e < z0 + length + 0.5:
+						dm.bar(p.yellow, Vector3(xr, base + 7.9, z + e * 0.12), Vector3(xr, base + 8.96, z + e * 1.1), Vector2(0.16, 0.14), Vector3.RIGHT)
+				dm.box(p.hazard, Vector3(0.44, 1.2, 0.44), Vector3(xr, base + 0.75, z))
+				z += float(rack.bay) * 2.0
+			dm.box(p.dark, Vector3(0.44, 0.5, 2.6), Vector3(xr, rail + 0.42, bz))
+			for e: float in [-0.9, 0.9]:
+				dm.drum(p.steel, Vector3(xr, rail + 0.24, bz + e), Vector3.RIGHT, 0.17, 0.14, 18)
+		for e: float in [-0.75, 0.75]:
+			dm.i_beam(p.yellow, Vector3(x - reach, rail + 0.75, bz + e), Vector3(x + reach, rail + 0.75, bz + e), Vector2(0.32, 0.6))
+		var c := Vector3(x + 0.8, rail + 1.05, bz)
+		dm.box(p.dark, Vector3(1.3, 0.14, 1.9), c)
+		dm.drum(p.steel, c + Vector3(0, 0.42, 0), Vector3.BACK, 0.3, 1.0, 22)
+		dm.box(p.orange, Vector3(0.44, 0.44, 0.5), c + Vector3(0, 0.36, 0.76))
+		for e: float in [-0.12, 0.12]:
+			dm.rod(p.black, c + Vector3(0, 0.3, e), c + Vector3(0, -4.4, e * 0.7), 0.014, 6)
+		dm.box(p.yellow, Vector3(0.34, 0.46, 0.4), c + Vector3(0, -4.6, 0))
+		dm.pipe(p.dark, [c + Vector3(0, -4.8, 0), c + Vector3(0, -5.02, 0), c + Vector3(0.15, -5.12, 0), c + Vector3(0.04, -5.27, 0), c + Vector3(-0.11, -5.16, 0)], 0.04, 8, 0.06)
+	var node := Node3D.new()
+	node.name = "RichGantry"
+	add_child(node)
+	dm.commit(node, "Gantry", false)
 
 
 func _build_labels() -> void:

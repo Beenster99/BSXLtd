@@ -18,6 +18,9 @@ shader_type sky;
 uniform int detail : hint_range(0, 2) = 2;
 uniform float star_density = 0.0035;
 uniform float star_brightness = 2.6;
+// How far the faint haze sinks to black (0 not at all .. 1), and colour (1 as it was).
+uniform float depth : hint_range(0.0, 1.0) = 0.72;
+uniform float richness = 1.45;
 // The home galaxy's plane (its normal) and how bright its band is.
 uniform vec3 band_axis = vec3(0.3, 0.85, -0.42);
 uniform float band_strength = 0.2;
@@ -496,6 +499,11 @@ void sky() {
 
 	// The spiral, beyond the home galaxy's dust.
 	col += spiral(dir, px, oct, cube) * (0.15 + 0.85 * ext);
+
+	// Space is black: the faint haze between the clouds sinks, the bright gas and star fields keep
+	// their light, and colour comes up in both.
+	float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+	col = max(mix(vec3(lum), col, richness), 0.0) * mix(1.0 - depth, 1.12, smoothstep(0.02, 0.32, lum));
 
 	// The distant planets, in front of all that. The giant's rings go behind it on the far side
 	// and in front on ours.

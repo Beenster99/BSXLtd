@@ -21,6 +21,10 @@ const Quarters := preload("res://modules/yard/internal/quarters.gd")
 const YardWorkers := preload("res://modules/yard/internal/yard_workers.gd")
 const LivedIn := preload("res://modules/yard/internal/lived_in.gd")
 const RoomDetail := preload("res://modules/yard/internal/room_detail.gd")
+const RichStores := preload("res://modules/yard/internal/rich_stores.gd")
+const RichHull := preload("res://modules/yard/internal/rich_hull.gd")
+const RichRooms := preload("res://modules/yard/internal/rich_rooms.gd")
+const StaticMerge := preload("res://modules/yard/internal/static_merge.gd")
 const RoomFurniture := preload("res://modules/yard/internal/room_furniture.gd")
 const YardSim := preload("res://modules/yard/internal/yard_sim.gd")
 const PracticeFrame := preload("res://modules/yard/internal/tools/yard_practice_frame.gd")
@@ -125,6 +129,10 @@ const START := Vector3(4.0, 0.0, -1.5)
 
 var kit: RefCounted
 var room_detail: RefCounted   # RoomDetail, while yard.room_detail is on
+var rich_stores: RefCounted   # RichStores, RichHull: the same flag
+var rich_hull: RefCounted
+var rich_rooms: RefCounted    # RichRooms, while yard.rich_geometry is on
+var merged: RefCounted        # StaticMerge, while yard.rich_geometry is on
 var furniture: RefCounted     # RoomFurniture, while yard.room_detail is on
 var sky: Node3D
 ## You: the Void Salvage suit and jet-rig (YardRig). Named "Mover" as the stand-in was.
@@ -188,6 +196,15 @@ func _ready() -> void:
 		room_detail.build(kit, self)
 	kit.occluder()
 	_unshade_closed_rooms()
+	if Flags.is_on(YardBus.RICH_GEOMETRY) and room_detail != null:
+		rich_hull = RichHull.new()
+		rich_hull.build(kit, self)
+		rich_stores = RichStores.new()
+		rich_stores.build(kit, self)
+		rich_rooms = RichRooms.new()
+		rich_rooms.build(kit, self, room_detail, rich_stores.placed)
+		merged = StaticMerge.new()
+		merged.call("run", self)
 	if Flags.is_on(YardBus.DOCK):
 		_build_dock()
 		practice = PracticeFrame.new()
@@ -506,10 +523,28 @@ func _process(delta: float) -> void:
 	if _note and _note_left > 0.0:
 		_note_left -= delta
 		_note.visible = _note_left > 0.0
+	_stock_shade_wait -= delta
+	if _stock_shade_wait <= 0.0:
+		_stock_shade_wait = 0.25
+		_shade_stock()
 	if _hint and mover:
 		var h: String = mover.call("hint")
 		_hint.text = h
 		_hint.visible = h != "" and not view_camera.current
+
+
+var _stock_shade_wait := 0.0
+
+
+## The sun's shadows of the stores' stock (2.5 million triangles, in each of its shadow maps)
+## are drawn only for an eye that can make them out: one in the hall or out in space, not one
+## in another room.
+func _shade_stock() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or sky == null or sky.sun == null:
+		return
+	var id := YardLayout.room_at(cam.global_position)
+	sky.sun.shadow_caster_mask = 0xFFFFFFFF if id == "" or id == "racking" else 0xFFFFFFFF & ~Kit.STOCK_LAYER
 
 
 ## The loading screen's share for the shared clock: waiting for the host's, then the replay.
@@ -755,7 +790,6 @@ func _build_station() -> void:
 			var lift := 0.001 if id == "quarters" else 0.0
 			k.span(Vector3(b.position.x - 0.095, b.end.y + lift, b.position.z - 0.095), Vector3(b.end.x + 0.095, b.end.y + 0.3 + lift, b.end.z + 0.095), hull)
 			k.slab(Vector3(b.position.x, b.end.y - 0.02, b.position.z), Vector3(b.end.x, b.end.y, b.end.z), ceiling, 6.0, false)
-		k.hides(Vector3(b.position.x, -0.15, b.position.z), Vector3(b.end.x, -0.15, b.end.z))
 		if id != "design":
 			k.hides(Vector3(b.position.x, b.end.y + 0.15, b.position.z), Vector3(b.end.x, b.end.y + 0.15, b.end.z))
 		var room := Node3D.new()
