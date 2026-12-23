@@ -380,7 +380,9 @@ static func _add(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot :=
 	return m
 
 
-static func _box(s: Vector3) -> BoxMesh:
+static func _box(s: Vector3) -> Mesh:
+	if Flags.is_on(YardBus.RICH_GEOMETRY):
+		return SoftBox.mesh(s)
 	var b := BoxMesh.new()
 	b.size = s
 	return b
