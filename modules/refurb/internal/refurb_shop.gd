@@ -17,7 +17,7 @@ extends Node3D
 
 const Paint := preload("res://modules/refurb/internal/refurb_paint.gd")
 const BotLook := preload("res://modules/refurb/internal/refurb_bot_look.gd")
-const Sounds := preload("res://modules/refurb/internal/refurb_sounds.gd")
+const OwnSounds := preload("res://modules/refurb/internal/refurb_sounds.gd")
 const Board := preload("res://modules/refurb/internal/refurb_board.gd")
 const Spray := preload("res://modules/refurb/internal/refurb_spray.gd")
 const Scan := preload("res://modules/refurb/internal/refurb_scan.gd")
@@ -226,7 +226,7 @@ func _on_event(ev: Dictionary) -> void:
 
 func _play(p: AudioStreamPlayer3D, sound: String, at: Vector3) -> void:
 	p.global_position = at
-	p.stream = Sounds.stream(sound)
+	p.stream = OwnSounds.stream(sound)
 	p.play()
 
 
@@ -429,7 +429,7 @@ func _draw_crane() -> void:
 	var moving := String(k.phase) not in ["idle", "sling", "unsling"]
 	_crane_beacon.visible = moving and fmod(_clock, 0.8) < 0.4
 	if moving and not _crane_hum.playing:
-		_crane_hum.stream = Sounds.stream("crane")
+		_crane_hum.stream = OwnSounds.stream("crane")
 		_crane_hum.play()
 	elif not moving and _crane_hum.playing:
 		_crane_hum.stop()
@@ -453,7 +453,7 @@ func _draw_cart(delta: float) -> void:
 	_cart_beacon.visible = (moving or String(c.phase) in ["load", "unload"]) and fmod(_clock, 0.6) < 0.3
 	var reversing := String(c.phase) == "back" and not (c.path as Array).is_empty() and (c.path as Array).size() > 1
 	if reversing and not _cart_beep.playing:
-		_cart_beep.stream = Sounds.stream("beep")
+		_cart_beep.stream = OwnSounds.stream("beep")
 		_cart_beep.play()
 	elif not reversing and _cart_beep.playing:
 		_cart_beep.stop()
@@ -559,11 +559,11 @@ func _make_fx(look: Node3D) -> Dictionary:
 	flare.shadow_enabled = false
 	add_child(flare)
 	var hum := AudioStreamPlayer3D.new()
-	hum.bus = Sfx.bus()
 	hum.unit_size = 4.0
 	hum.max_distance = 60.0
 	hum.volume_db = -8.0
 	add_child(hum)
+	SoundMix.follow(hum)
 	return {"sparks": sparks, "spray": spray, "scan": scan, "flare": flare, "hum": hum, "sound": ""}
 
 
@@ -601,7 +601,7 @@ func _draw_fx(i: int, working: bool, tool_name: String, centre: Vector3, work: V
 		if want == "":
 			hum.stop()
 		else:
-			hum.stream = Sounds.stream(want)
+			hum.stream = OwnSounds.stream(want)
 			hum.volume_db = -14.0 if want == "scanner" else -8.0
 			hum.play()
 	if working:
@@ -611,10 +611,10 @@ func _draw_fx(i: int, working: bool, tool_name: String, centre: Vector3, work: V
 func _player(n: String) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.name = n
-	p.bus = Sfx.bus()
 	p.unit_size = 6.0
 	p.max_distance = 80.0
 	add_child(p)
+	SoundMix.follow(p)
 	return p
 
 

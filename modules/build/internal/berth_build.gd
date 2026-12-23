@@ -624,6 +624,7 @@ func _float_in(parts: Array[PartData]) -> void:
 
 
 func _process(delta: float) -> void:
+	var landed := 0
 	for f: Dictionary in _floating.duplicate():
 		f.t = float(f.t) + delta
 		var u := clampf((float(f.t) - float(f.delay)) / FLOAT_SECONDS, 0.0, 1.0)
@@ -633,6 +634,11 @@ func _process(delta: float) -> void:
 		(f.node as Node3D).transform = Transform3D(Basis(a.basis.get_rotation_quaternion().slerp(b.basis.get_rotation_quaternion(), e)),
 				a.origin.lerp(b.origin, e))
 		if u >= 1.0:
+			# It meets the ship: a knock through the frame, one a frame for a job of many pieces.
+			if landed == 0 and float(f.t) < 1000.0:
+				Sounds.play("hit.medium" if _floating.size() < 12 else "hit.heavy", (f.node as Node3D).global_position, -12.0,
+						randf_range(0.8, 1.0), 10.0, 120.0)
+			landed += 1
 			(f.node as Node3D).queue_free()
 			if is_instance_valid(f.visual):
 				(f.visual as Node3D).visible = true

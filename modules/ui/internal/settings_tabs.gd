@@ -122,6 +122,10 @@ func _sound() -> Control:
 			func(v: float) -> String: return "%d%%" % roundi(v * 100.0)))
 	col.add_child(_slider("EffectsVolume", "Effects (tools, footsteps, screens)", "audio", "effects", 0.0, 1.0, 0.05,
 			func(v: float) -> String: return "%d%%" % roundi(v * 100.0)))
+	col.add_child(_slider("AmbienceVolume", "Ambience (the station's air, your breath)", "audio", "ambience", 0.0, 1.0, 0.05,
+			func(v: float) -> String: return "%d%%" % roundi(v * 100.0)))
+	col.add_child(_slider("MusicVolume", "Music", "audio", "music", 0.0, 1.0, 0.05,
+			func(v: float) -> String: return "%d%%" % roundi(v * 100.0)))
 	return col
 
 
