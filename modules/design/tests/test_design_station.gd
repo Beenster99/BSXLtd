@@ -21,6 +21,10 @@ func run_tests() -> void:
 	var station := (load(YardBus.SCENE_PATH) as PackedScene).instantiate() as Node3D
 	add_child(station)
 	await frames(5)
+	# 0.5.4 playtest: the menu's Design room was a bare stand-in with nobody to walk about in.
+	Menu.register_entry(DesignBus.ROOM_SCENE, "Design room", DesignBus.ROOM_SCENE, 30)
+	bus.list_on_menu()
+	check(DesignBus.STATION_SCENE == YardBus.SCENE and not _on_menu(), "with the station there, the stand-in room is not on the main menu")
 	var root := yard.design_room_root()
 	check(root != null, "the station has a design room")
 	if root == null:
@@ -101,6 +105,10 @@ func run_tests() -> void:
 	check(f.call("is_console_open") and HudSlots.pointer_claimed(), "using it opens the console and frees the mouse")
 	f.call("close_console")
 	check(not f.call("is_console_open") and not HudSlots.pointer_claimed(), "leaving gives the mouse back")
+	check(f.call("gives_mouse_back"), "and the view turns with it at once, no click needed")
+	HudSlots.claim_pointer("test.other")
+	check(not f.call("gives_mouse_back"), "unless another screen still has the mouse")
+	HudSlots.release_pointer("test.other")
 	# Walking up to the table: the arrows turn and zoom the hologram, N steps the layers,
 	# Page Up / Down cut it; F still opens the console (beenster, 19 Nov).
 	check(str((use.get_meta("yard_hint") as Callable).call()).contains("turn"), "the table's hint lists its keys")
@@ -148,3 +156,6 @@ func run_tests() -> void:
 	check(root.get_children().filter(func(c): return c.name == "DesignFurnishing").size() == 1,
 			"furnishing twice does not double up")
 
+
+func _on_menu() -> bool:
+	return Menu.entries().any(func(e: Dictionary) -> bool: return e.id == DesignBus.ROOM_SCENE)

@@ -59,6 +59,9 @@ signal walk_opened
 signal walk_closed
 
 var bus: DesignBus
+## The room is one the player walks about in (the station's): shutting the console gives the
+## mouse straight back to looking round, with no click needed first.
+var walk_about := false
 var holo: HoloTable
 var console: DesignConsole
 var walls: Dictionary = {}  # wall id -> TouchScreen (its content a WallBoard)
@@ -145,8 +148,16 @@ func close_console() -> void:
 		return
 	console.visible = false
 	HudSlots.release_pointer(POINTER)
+	if gives_mouse_back() and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Sounds.play("design.close", null, -10.0)
 	console_closed.emit()
+
+
+## Whether shutting the console hands the mouse back to looking round: in the station, unless
+## another screen still has it.
+func gives_mouse_back() -> bool:
+	return walk_about and not HudSlots.pointer_claimed()
 
 
 func is_walking() -> bool:
