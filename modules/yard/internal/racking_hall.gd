@@ -9,6 +9,7 @@ extends Node3D
 ## with their aisles open at the yard side (the hall's open face, -Z) and at goods in (east).
 
 const Look := preload("res://modules/yard/internal/yard_stock_look.gd")
+const Kit := preload("res://modules/yard/internal/yard_kit.gd")
 const Props := preload("res://modules/yard/internal/rich_props.gd")
 const DetailMesh := preload("res://modules/yard/internal/detail_mesh.gd")
 
@@ -173,6 +174,11 @@ func _part_multi(mesh: Mesh, mat: Material, node_name: String) -> MultiMeshInsta
 	mmi.name = node_name
 	mmi.multimesh = mm
 	mmi.material_override = mat
+	# Empty slots are drawn at nothing size at the station's middle, which stretched every part's
+	# bounds from the hall to the corridor: the stores' whole stock was drawn, and drawn again for
+	# each lamp's shadows, from rooms that can't see it. Its bounds are the hall.
+	mmi.custom_aabb = (YardLayout.ROOMS.racking.box as AABB).grow(1.0)
+	mmi.layers = Kit.STOCK_LAYER
 	add_child(mmi)
 	return mmi
 

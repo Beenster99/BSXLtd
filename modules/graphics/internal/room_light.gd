@@ -152,6 +152,20 @@ static func reprobe(room: Node3D) -> void:
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
 
 
+## The room's stand-in fill lamps (meta "gfx_fill") burn lower while real bounce light is on: at
+## full strength they flatten every corner the bounce light has just shaped.
+const FILL_META := "gfx_fill"
+const FILL_WITH_GI := 0.45
+
+
+static func fills(room: Node3D, gi_on: bool) -> void:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		gi_on = false
+	for c in room.get_children():
+		if c is Light3D and c.has_meta(FILL_META):
+			(c as Light3D).light_energy = float(c.get_meta(FILL_META)) * (FILL_WITH_GI if gi_on else 1.0)
+
+
 static func wants_probe() -> bool:
 	return int(GraphicsOptions.get_value("reflections")) > 0 or int(GraphicsOptions.get_value("detail")) > 0
 

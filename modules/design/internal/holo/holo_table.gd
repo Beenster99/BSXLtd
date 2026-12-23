@@ -630,6 +630,7 @@ func _build_table() -> void:
 		light.omni_range = 5.0
 		light.position = Vector3(sx * half.x * 0.5, TABLE_HEIGHT + 1.2, 0)
 		light.name = "HoloGlow"
+		light.set_meta("gfx_no_shadow", true)   # a hologram's glow: soft, and a cube of shadow maps each
 		add_child(light, true)
 
 

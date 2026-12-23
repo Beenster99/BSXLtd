@@ -55,6 +55,7 @@ func setup(view: Node3D, ship_name: String) -> void:
 	_flash.light_color = Color(1.0, 0.95, 0.8)
 	_flash.omni_range = 16.0
 	_flash.light_energy = 0.0
+	_flash.add_to_group("gfx_glint")
 	add_child(_flash)
 	_burst = _particles(Color(0.6, 0.9, 0.7, 0.9), 120, 0.05, 4.0, 1.4)
 	_foam = _particles(Color(1.0, 0.98, 0.9, 0.85), 160, 0.12, 1.6, 2.6)
@@ -68,6 +69,7 @@ func setup(view: Node3D, ship_name: String) -> void:
 		l.omni_range = 14.0
 		l.light_energy = 0.0
 		l.position = Vector3(x, aabb.get_center().y, _half + 1.5)
+		l.add_to_group("gfx_glint")
 		ship.add_child(l)
 		_glows.append(l)
 		var plume := MeshInstance3D.new()
@@ -85,6 +87,7 @@ func setup(view: Node3D, ship_name: String) -> void:
 		plume.rotation_degrees = Vector3(90, 0, 0)
 		plume.position = Vector3(x, aabb.get_center().y, _half + 0.3 + _plume_len * 0.5)
 		plume.scale = Vector3(1, 0.01, 1)
+		plume.add_to_group("gfx_plume")
 		ship.add_child(plume)
 		_plumes.append(plume)
 	_label = Label3D.new()

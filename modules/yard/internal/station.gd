@@ -194,6 +194,7 @@ func _ready() -> void:
 	if Flags.is_on(YardBus.ROOM_DETAIL):
 		room_detail = RoomDetail.new()
 		room_detail.build(kit, self)
+	kit.occluder()
 	_unshade_closed_rooms()
 	if Flags.is_on(YardBus.RICH_GEOMETRY) and room_detail != null:
 		rich_hull = RichHull.new()
@@ -204,7 +205,6 @@ func _ready() -> void:
 		rich_rooms.build(kit, self, room_detail, rich_stores.placed)
 		merged = StaticMerge.new()
 		merged.call("run", self)
-		_build_occluder()
 	if Flags.is_on(YardBus.DOCK):
 		_build_dock()
 		practice = PracticeFrame.new()
@@ -267,35 +267,7 @@ func _unshade_closed_rooms() -> void:
 				break
 
 
-## The station's walls and floors hide what is behind them (occlusion culling): from inside a
-## room the dock, the stores and the ships outside aren't drawn at all, except through a door or
-## a window. The view's own setting, put back when you leave.
-func _build_occluder() -> void:
-	var verts := PackedVector3Array()
-	var index := PackedInt32Array()
-	for b: AABB in kit.get("opaque"):
-		var from := verts.size()
-		for c in 8:
-			verts.append(b.get_endpoint(c))
-		# (AABB.get_endpoint: bit 2 is x, bit 1 y, bit 0 z.)
-		for q: int in [0, 1, 3, 0, 3, 2, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 3, 7, 1, 7, 5]:
-			index.append(from + q)
-	var shape := ArrayOccluder3D.new()
-	shape.set_arrays(verts, index)
-	var occluder := OccluderInstance3D.new()
-	occluder.name = "WallOccluder"
-	occluder.occluder = shape
-	add_child(occluder)
-	_culled_before = get_viewport().use_occlusion_culling
-	get_viewport().use_occlusion_culling = true
-
-
-var _culled_before := false
-
-
 func _exit_tree() -> void:
-	if merged != null:
-		get_viewport().use_occlusion_culling = _culled_before
 	if _bus and is_instance_valid(_bus):
 		_bus.call("_station_closed", self)
 		if _bus.is_connected("sim_reset", _on_sim_reset):
@@ -551,10 +523,33 @@ func _process(delta: float) -> void:
 	if _note and _note_left > 0.0:
 		_note_left -= delta
 		_note.visible = _note_left > 0.0
+	_stock_shade_wait -= delta
+	if _stock_shade_wait <= 0.0:
+		_stock_shade_wait = 0.25
+		_shade_stock()
+	if sky and sky.fill:
+		sky.fill.light_energy = move_toward(sky.fill.light_energy, 0.0 if _shut_in else SpaceSky.FILL, delta * 0.4)
 	if _hint and mover:
 		var h: String = mover.call("hint")
 		_hint.text = h
 		_hint.visible = h != "" and not view_camera.current
+
+
+var _stock_shade_wait := 0.0
+## The eye is in a closed room (no sky over it).
+var _shut_in := false
+
+
+## The sun's shadows of the stores' stock (2.5 million triangles, in each of its shadow maps)
+## are drawn only for an eye that can make them out: one in the hall or out in space, not one
+## in another room.
+func _shade_stock() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or sky == null or sky.sun == null:
+		return
+	var id := YardLayout.room_at(cam.global_position)
+	_shut_in = id in CLOSED_ROOMS
+	sky.sun.shadow_caster_mask = 0xFFFFFFFF if id == "" or id == "racking" else 0xFFFFFFFF & ~Kit.STOCK_LAYER
 
 
 ## The loading screen's share for the shared clock: waiting for the host's, then the replay.
@@ -800,8 +795,12 @@ func _build_station() -> void:
 			var lift := 0.001 if id == "quarters" else 0.0
 			k.span(Vector3(b.position.x - 0.095, b.end.y + lift, b.position.z - 0.095), Vector3(b.end.x + 0.095, b.end.y + 0.3 + lift, b.end.z + 0.095), hull)
 			k.slab(Vector3(b.position.x, b.end.y - 0.02, b.position.z), Vector3(b.end.x, b.end.y, b.end.z), ceiling, 6.0, false)
+		if id != "design":
+			k.hides(Vector3(b.position.x, b.end.y + 0.15, b.position.z), Vector3(b.end.x, b.end.y + 0.15, b.end.z))
 		var room := Node3D.new()
 		room.name = "Room_%s" % id
+		if id in CLOSED_ROOMS:
+			room.set_meta("gfx_closed", true)
 		room.add_to_group("gfx_room")
 		room.set_meta("gfx_box", AABB(Vector3(b.position.x, 0.0, b.position.z), Vector3(b.size.x, b.end.y, b.size.z)))
 		add_child(room)
@@ -824,6 +823,8 @@ func _build_station() -> void:
 					bounce.omni_range = cell.length() * 0.6 + storey_h * 0.6
 					bounce.omni_attenuation = 0.35
 					bounce.light_energy = 0.32
+					bounce.set_meta("gfx_fill", bounce.light_energy)
+					bounce.light_volumetric_fog_energy = 0.0   # a fill has no beam: it would grey the room's haze
 					bounce.light_specular = 0.0
 					bounce.light_color = Color(0.92, 0.95, 1.0)
 					# A fill casts no shadow (0.5.1 playtest: 40 fps in the quarters): at High every

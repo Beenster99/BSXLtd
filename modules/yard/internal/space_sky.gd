@@ -13,13 +13,20 @@ const SkyShader := preload("res://modules/yard/internal/shaders/space_sky.gdshad
 
 ## Where the sun is (the way its light travels is the opposite).
 @export var sun_direction := Vector3(0.55, 0.45, -0.35)
-@export var sun_energy := 1.6
+@export var sun_energy := 2.0
+
+## Bloom per level, finest to widest.
+const GLOW_LEVELS: Array[float] = [0.6, 0.9, 0.8, 0.55, 0.4, 0.3, 0.2]
 
 ## The sky's detail (0 standard, 1 high, 2 ultra) for each Model detail choice (Low .. Ultra).
 const SKY_DETAIL: Array[int] = [0, 1, 2, 2]
 
 var environment: Environment
 var sun: DirectionalLight3D
+## The spiral galaxy's faint fill. It has no shadows, so the station dims it for an eye in a
+## room with no sky over it (FILL is its energy under the open sky).
+var fill: DirectionalLight3D
+const FILL := 0.2
 var sky_material: ShaderMaterial
 
 
@@ -40,20 +47,27 @@ func _ready() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.32, 0.38, 0.5)
-	environment.ambient_light_energy = 0.35
+	environment.ambient_light_energy = 0.28
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 1.0
 	environment.tonemap_white = 6.0
+	# Bloom like a good lens: a tight glow at the lamp and a wide, faint one round it. Only what
+	# is really bright blooms (the threshold), so pale walls stay crisp.
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.6
+	environment.glow_normalized = true
+	for i in GLOW_LEVELS.size():
+		environment.set_glow_level(i, GLOW_LEVELS[i])
+	environment.glow_intensity = 0.8
 	environment.glow_strength = 1.0
-	environment.glow_bloom = 0.03
-	environment.glow_hdr_threshold = 1.2
-	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	environment.glow_bloom = 0.0
+	environment.glow_hdr_threshold = 1.15
+	environment.glow_hdr_luminance_cap = 24.0
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	environment.adjustment_enabled = true
-	environment.adjustment_saturation = 1.08
-	environment.adjustment_contrast = 1.04
+	environment.adjustment_saturation = 1.1
+	environment.adjustment_contrast = 1.06
+	environment.adjustment_color_correction = _grade()
 	var we := WorldEnvironment.new()
 	we.environment = environment
 	add_child(we)
@@ -68,13 +82,30 @@ func _ready() -> void:
 	sun.look_at_from_position(Vector3.ZERO, -sun_direction.normalized(), Vector3.UP)
 
 	# The spiral galaxy's light: faint and cool, from its side of the sky.
-	var fill := DirectionalLight3D.new()
+	fill = DirectionalLight3D.new()
 	fill.name = "GalaxyLight"
-	fill.light_energy = 0.12
+	fill.light_energy = FILL
 	fill.light_color = Color(0.6, 0.7, 1.0)
 	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	# A faint fill needs no shadows: Core's Graphics gave it a sun's, and the whole yard was
+	# drawn into a second set of shadow maps every frame.
+	fill.set_meta("gfx_no_shadow", true)
 	add_child(fill)
 	fill.look_at_from_position(Vector3.ZERO, Vector3(0.35, -0.42, 0.84), Vector3.UP)   # travels away from it
+
+
+## The grade: shadows lean a little to blue-green and highlights to warm, so lamplight and
+## starlight pull apart. Grey in the middle stays grey, black black and white white.
+static func _grade() -> GradientTexture1D:
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	g.offsets = PackedFloat32Array([0.0, 0.2, 0.5, 0.8, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0), Color(0.186, 0.2, 0.214), Color(0.5, 0.5, 0.5),
+			Color(0.812, 0.8, 0.784), Color(1, 1, 1)])
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	t.width = 256
+	return t
 
 
 ## The sky's detail level for the player's Model detail setting (0..2).

@@ -11,7 +11,18 @@ const ORANGE := Color(1.0, 0.5, 0.12)
 const STEEL := Color(0.55, 0.57, 0.6)
 const LAMP := Color(1.0, 0.96, 0.88)
 
+const GLASS := preload("res://modules/yard/internal/shaders/yard_glass.gdshader")
 const SURFACE := preload("res://shared/void_salvage/shaders/salvage_surface.gdshader")
+
+## Occluding faces: how far in from the wall's edges, and the smallest worth having (m).
+const OCCLUDER_INSET := 0.12
+const OCCLUDER_LEAST := 1.0
+## The render layer the stores' stock is on, so lamps in the rooms beside it leave it out of
+## their shadows (2.5 million triangles, through a wall).
+const STOCK_LAYER := 1 << 18
+## A box casts a shadow only when its longest side is this long and its thinnest this thick (m).
+const SHADOW_LEAST := 0.35
+const SHADOW_THIN := 0.025
 
 var root: Node3D
 var body: StaticBody3D
@@ -20,6 +31,9 @@ var _paints: Dictionary = {}
 ## to, y0, height, gaps, thick}) and every ceiling_lamp() ({at, panel}).
 var walls: Array[Dictionary] = []
 var lamps: Array[Dictionary] = []
+## Middle planes of the opaque walls, floors and ceilings (quads of four corners, station
+## space): what the renderer may skip drawing behind (occluder()).
+var solid_faces := PackedVector3Array()
 ## Solid, see-through-nowhere slabs (walls, floors): what hides the rooms behind them, for the
 ## station's occluder.
 var opaque: Array[AABB] = []
@@ -70,14 +84,11 @@ func glow(c: Color, energy := 3.0) -> StandardMaterial3D:
 	return _paints[key]
 
 
-func glass() -> StandardMaterial3D:
+## The glazing: clear face on, reflecting edge on (yard_glass.gdshader).
+func glass() -> Material:
 	if not _paints.has("glass"):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.55, 0.7, 0.8, 0.1)
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.metallic = 0.3
-		m.roughness = 0.04
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var m := ShaderMaterial.new()
+		m.shader = GLASS
 		_paints["glass"] = m
 	return _paints["glass"]
 
@@ -94,6 +105,10 @@ func box(size: Vector3, centre: Vector3, mat: Material, solid := true, parent: N
 	mi.position = centre
 	if node_name != "":
 		mi.name = node_name
+	# Small fittings and things laid flat (floor lines, plates on a wall) throw no shadow worth
+	# drawing: contact shading does it. Each one is a draw in every shadow map it falls in.
+	if maxf(size.x, maxf(size.y, size.z)) < SHADOW_LEAST or minf(size.x, minf(size.y, size.z)) < SHADOW_THIN:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(parent if parent else root).add_child(mi)
 	if solid:
 		var cs := CollisionShape3D.new()
@@ -123,9 +138,9 @@ func slab(a: Vector3, b: Vector3, mat: Material, tile := 6.0, solid := true) -> 
 	var hi := Vector3(maxf(a.x, b.x), maxf(a.y, b.y), maxf(a.z, b.z))
 	if solid:
 		self.solid((hi - lo).abs(), (lo + hi) * 0.5)
-		var sm := mat as StandardMaterial3D
-		if sm == null or sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+		if not _see_through(mat):
 			opaque.append(AABB(lo, hi - lo))
+			hides(lo, hi)
 	var nx := maxi(1, ceili((hi.x - lo.x) / tile))
 	var nz := maxi(1, ceili((hi.z - lo.z) / tile))
 	var step := Vector3((hi.x - lo.x) / nx, hi.y - lo.y, (hi.z - lo.z) / nz)
@@ -133,6 +148,13 @@ func slab(a: Vector3, b: Vector3, mat: Material, tile := 6.0, solid := true) -> 
 		for j in nz:
 			var t := box(step, lo + Vector3((i + 0.5) * step.x, step.y * 0.5, (j + 0.5) * step.z), mat, false)
 			t.set_meta(&"yard_tile", true)   # laid edge to edge (StaticMerge joins it plain)
+
+
+func _see_through(mat: Material) -> bool:
+	if mat == _paints.get("glass"):
+		return true
+	var sm := mat as StandardMaterial3D
+	return sm != null and sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
 
 
 ## A box from corner `a` to corner `b` (station space).
@@ -180,6 +202,38 @@ func _wall_piece(along_x: bool, at: float, a: float, b: float, y0: float, y1: fl
 		slab(Vector3(at - thick * 0.5, y0, a), Vector3(at + thick * 0.5, y1, b), mat)
 
 
+## A flat box (or face) from corner `a` to corner `b` that nothing shows through: its middle
+## plane goes into the occluder. Drawn in OCCLUDER_INSET from its edges, so it never hides a thing seen past one.
+func hides(a: Vector3, b: Vector3) -> void:
+	var lo := a.min(b)
+	var hi := a.max(b)
+	var axis := (hi - lo).min_axis_index()
+	var u := (axis + 1) % 3
+	var v := (axis + 2) % 3
+	if hi[u] - lo[u] < OCCLUDER_LEAST or hi[v] - lo[v] < OCCLUDER_LEAST:
+		return
+	for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+		var p := (lo + hi) * 0.5
+		p[u] = lerpf(lo[u] + OCCLUDER_INSET, hi[u] - OCCLUDER_INSET, c.x)
+		p[v] = lerpf(lo[v] + OCCLUDER_INSET, hi[v] - OCCLUDER_INSET, c.y)
+		solid_faces.append(p)
+
+
+## Everything hides() was told, as one occluder (occlusion culling, on in the project settings:
+## from the corridor the renderer no longer draws the stores hall or the dock behind its wall).
+func occluder() -> OccluderInstance3D:
+	var o := OccluderInstance3D.new()
+	o.name = "WallOccluder"
+	var idx := PackedInt32Array()
+	for i in range(0, solid_faces.size(), 4):
+		idx.append_array([i, i + 1, i + 2, i, i + 2, i + 3])
+	var shape := ArrayOccluder3D.new()
+	shape.set_arrays(solid_faces, idx)
+	o.occluder = shape
+	root.add_child(o)
+	return o
+
+
 ## A room-light (stage 1.5): a lit panel in a dark steel bezel, a spot under it throwing a
 ## soft pool down the room and a faint omni round it for the ceiling and the walls' tops.
 ## Returns the spot (its energy is the lamp's); a light_range of 0 builds the panel alone (null).
@@ -201,6 +255,11 @@ func ceiling_lamp(at: Vector3, panel: Vector2, energy := 1.2, light_range := 9.0
 	# Our own pool: the graphics module's reflector profile (a projector) draws black on the
 	# compatibility renderer.
 	spot.set_meta("gfx_fixed", true)
+	# Where the renderer can, it lights the room as the wide panel it is (graphics.panels).
+	spot.set_meta("gfx_panel", panel)
+	spot.light_volumetric_fog_energy = 1.6
+	# The stores' stock is behind a wall from every room's lamp (StoresShell's own lamps see it).
+	spot.shadow_caster_mask = 0xFFFFFFFF & ~STOCK_LAYER
 	root.add_child(spot)
 	return spot
 

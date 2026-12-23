@@ -10,6 +10,8 @@ const DockDetail := preload("res://modules/yard/internal/dock_detail.gd")
 const RichDock := preload("res://modules/yard/internal/rich_dock.gd")
 const StaticMerge := preload("res://modules/yard/internal/static_merge.gd")
 
+## A flood that casts no shadow reaches no nearer the station's middle than this (z, m).
+const STATION_CLEAR := 26.0
 ## Floodlight brightness and reach.
 @export var flood_energy := 6.0
 @export var flood_range := 70.0
@@ -136,6 +138,14 @@ func _berth(b: Dictionary) -> void:
 			for z: float in [lo.z, hi.z]:
 				var at := Vector3(x, y + (1.6 if y == hi.y else -1.6), z)
 				_flood(node, at, centre, build_berth, dark)
+				var spot: SpotLight3D = floods.back().spot
+				var far := z == lo.z
+				if build_berth and y == hi.y and (x == lo.x) == far:
+					spot.remove_meta("gfx_no_shadow")
+				elif far:
+					# It shines towards the station, and without shadows it would light the rooms
+					# through their walls: it stops short of them.
+					spot.spot_range = minf(spot.spot_range, absf(lo.z) - STATION_CLEAR)
 	# Blinking marker lamps on the bottom corners.
 	for x: float in [lo.x, hi.x]:
 		for z: float in [lo.z, hi.z]:
@@ -265,8 +275,11 @@ func _flood(berth: Node3D, at: Vector3, target: Vector3, build_berth: bool, dark
 	spot.spot_angle = 36.0
 	spot.light_color = Color(1.0, 0.96, 0.88)
 	spot.shadow_enabled = false
-	if not build_berth:
-		spot.set_meta("gfx_no_shadow", true)   # only the build berth's floods cast shadows (0.5.1: frame rate)
+	spot.shadow_caster_mask = 0xFFFFFFFF & ~Kit.STOCK_LAYER
+	# Only two of the build berth's floods cast shadows, across a diagonal, one from each side
+	# (_berth): the worker bots move in the light of all eight, so every one with shadows drew
+	# the whole berth, hull and scaffold again each frame.
+	spot.set_meta("gfx_no_shadow", true)
 	spot.position = Vector3(0, 0, -0.45)
 	tilt.add_child(spot)
 	var f := {"berth": String(berth.name).trim_prefix("Berth_"), "pan": pan, "tilt": tilt, "spot": spot, "home": target, "aim": target}

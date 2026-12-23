@@ -37,6 +37,7 @@ func run_tests() -> void:
 	_room_detail(station)
 	_furniture(station)
 	_frame_rate(station)
+	_shadow_cost(station)
 	_rich(station)
 	await _racking(station)
 	await _dock(station)
@@ -48,6 +49,41 @@ func run_tests() -> void:
 	station.queue_free()
 	await frames(2)
 	check(bus.station() == null, "closed")
+
+
+## What the shadow maps leave out: small fittings, and the stores' stock for lamps and an eye in
+## other rooms. And what hides a room from the next: the walls' occluder, never the glass.
+func _shadow_cost(station: Node3D) -> void:
+	var Kit := preload("res://modules/yard/internal/yard_kit.gd")
+	var root := Node3D.new()
+	add_child(root)
+	var kit := Kit.new(root)
+	var mat: Material = kit.paint(Color.WHITE)
+	var off := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	check(kit.box(Vector3(0.1, 0.2, 0.1), Vector3.ZERO, mat).cast_shadow == off, "a small fitting casts no shadow")
+	check(kit.box(Vector3(2, 0.01, 2), Vector3.ZERO, mat).cast_shadow == off, "nor a line painted on the floor")
+	check(kit.box(Vector3(1, 1, 1), Vector3.ZERO, mat).cast_shadow != off, "a crate does")
+	kit.slab(Vector3(0, 0, 0), Vector3(4, 3, 0.2), mat)
+	check(kit.solid_faces.size() == 4, "a wall hides what is behind it")
+	kit.slab(Vector3(0, 0, 0), Vector3(4, 3, 0.04), kit.glass())
+	check(kit.solid_faces.size() == 4 and kit.opaque.size() == 1, "a window doesn't")
+	var lamp: SpotLight3D = kit.ceiling_lamp(Vector3(0, 3, 0), Vector2(1, 1))
+	check(lamp.shadow_caster_mask & Kit.STOCK_LAYER == 0, "a room's lamp leaves the stores' stock out of its shadows")
+	root.queue_free()
+	check(station.find_children("WallOccluder", "OccluderInstance3D", true, false).size() == 1, "the station's walls are one occluder")
+	var sun: DirectionalLight3D = station.get("sky").sun
+	var cam: Camera3D = station.get("view_camera")
+	var was := get_viewport().get_camera_3d()
+	cam.current = true
+	cam.global_position = YardLayout.ROOMS.crew.box.get_center()
+	station.call("_shade_stock")
+	check(sun.shadow_caster_mask & Kit.STOCK_LAYER == 0, "from the crew room the sun's shadows skip the stock")
+	check(station.get("_shut_in"), "and the galaxy's fill, which has no shadows, goes dark")
+	cam.global_position = YardLayout.ROOMS.racking.box.get_center()
+	station.call("_shade_stock")
+	check(sun.shadow_caster_mask & Kit.STOCK_LAYER != 0, "in the stores hall the stock casts them")
+	if was:
+		was.current = true
 
 
 func _design_room(bus: YardBus, station: Node3D) -> void:

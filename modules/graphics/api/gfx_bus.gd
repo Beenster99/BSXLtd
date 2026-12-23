@@ -41,6 +41,18 @@ extends Node
 ##     shadow the body wearing them ("graphics.torch");
 ##   - a calmer sky (smaller, dimmer planets, fewer stars) while "graphics.calm_sky" is on;
 ##   - sea(size) gives the water for a shore ("graphics.sea");
+##   - a ceiling lamp's SpotLight3D with meta "gfx_panel" (its panel's size, Vector2, m) lights
+##     as that panel does, and the nearest few cast shadows ("graphics.panels", G9);
+##   - a "gfx_room" has haze in its air that lamps and sun shafts show up in ("graphics.air");
+##     an OmniLight3D of its own with meta "gfx_fill" is a stand-in for bounced light, and
+##     burns lower where real bounce light is on;
+##   - big spot lamps, and OmniLight3Ds in group "gfx_glint" (arcs, flashes), glint in the lens
+##     ("graphics.glints");
+##   - an engine's cone in group "gfx_plume" burns ("graphics.plumes");
+##   - in space (a "gfx_world" scene) motes drift past outside the rooms ("graphics.dust") and
+##     the camera has a lens: vignette, grain, sun flare ("graphics.lens");
+##   - the frame rate guard eases quality off when the graphics card falls behind the player's
+##     "Keep frame rate above" ("graphics.steady");
 ##   - more groups (gfx_screen...) arrive with later stages.
 ##   Example:  unit.add_to_group("gfx_interactable"); unit.set_meta("gfx_id", "unit:3")
 ## Group names are plain strings, so tagging a node needs no dependency on this module.
@@ -67,6 +79,14 @@ const SCREENS := "graphics.screens"
 const MOOD := "graphics.mood"
 const CALM_SKY := "graphics.calm_sky"
 const SEA := "graphics.sea"
+## G9: panel lamps, room haze, lamp glints, motes in space, the lens and the frame rate guard.
+const PANELS := "graphics.panels"
+const AIR := "graphics.air"
+const GLINTS := "graphics.glints"
+const DUST := "graphics.dust"
+const PLUMES := "graphics.plumes"
+const LENS := "graphics.lens"
+const STEADY := "graphics.steady"
 ## Group of rooms (halls, the bay) that get their own bounce light and reflections.
 const ROOM := "gfx_room"
 ## Meta on a room: its inside as an AABB in the room node's space.
@@ -90,6 +110,13 @@ const SurfaceLook := preload("res://modules/graphics/internal/surface_look.gd")
 const LedScreen := preload("res://modules/graphics/internal/led_screen.gd")
 const MoodLook := preload("res://modules/graphics/internal/mood_look.gd")
 const SeaLook := preload("res://modules/graphics/internal/sea_look.gd")
+const PanelLamps := preload("res://modules/graphics/internal/panel_lamps.gd")
+const RoomAir := preload("res://modules/graphics/internal/room_air.gd")
+const LampGlint := preload("res://modules/graphics/internal/lamp_glint.gd")
+const PlumeLook := preload("res://modules/graphics/internal/plume_look.gd")
+const SpaceDust := preload("res://modules/graphics/internal/space_dust.gd")
+const LensPass := preload("res://modules/graphics/internal/lens_pass.gd")
+const SteadyFps := preload("res://modules/graphics/internal/steady_fps.gd")
 ## Seconds after a room appears before its bounce light bakes (its owner may still be
 ## building it).
 const BAKE_DELAY := 0.5
@@ -102,6 +129,19 @@ var profiler: CanvasLayer
 var torch: Node
 ## Lamp beams in the scene, refreshed each frame from their lamps.
 var beams: Array[MeshInstance3D] = []
+## Ceiling panels (G9) and which of them cast shadows.
+var panel_lamps := PanelLamps.new()
+## Lamp glints in the scene, refreshed each frame from their lamps.
+var glints: Array[MeshInstance3D] = []
+## The camera's lens and the frame rate guard (null while their flags are off).
+var lens: CanvasLayer
+var steady: Node
+## The motes round the camera in space (null elsewhere, or while the flag is off).
+var dust: MeshInstance3D
+## Every WorldEnvironment in the tree, for the guard's steps.
+var worlds: Array[WorldEnvironment] = []
+## The sun of the space scene that is open (null: none is).
+var space_sun: DirectionalLight3D
 var _daylight := -1.0
 var _sky_on := false
 var _surfaces_on := false
@@ -123,6 +163,8 @@ func register_module() -> void:
 	if core_gfx and core_gfx.has_signal("changed") and not core_gfx.changed.is_connected(apply_all):
 		core_gfx.changed.connect(apply_all)
 	apply_all.call_deferred()
+	if core_gfx and core_gfx.has_signal("changed") and not core_gfx.changed.is_connected(_settle_steady):
+		core_gfx.changed.connect(_settle_steady)
 	pointer = PointerLook.new()
 	pointer.name = "Pointer"
 	add_child(pointer)
@@ -151,6 +193,15 @@ func unregister_module() -> void:
 	var core_gfx := tree.root.get_node_or_null("Graphics")
 	if core_gfx and core_gfx.has_signal("changed") and core_gfx.changed.is_connected(apply_all):
 		core_gfx.changed.disconnect(apply_all)
+	if core_gfx and core_gfx.has_signal("changed") and core_gfx.changed.is_connected(_settle_steady):
+		core_gfx.changed.disconnect(_settle_steady)
+
+
+## The player changed a setting: the guard looks again from their settings.
+func _settle_steady() -> void:
+	if steady:
+		steady.reset()
+		steady.settle()
 
 
 ## Restyles everything already in the scene (after a settings change, or on load).
@@ -163,6 +214,10 @@ func apply_all() -> void:
 func restyle(n: Node) -> void:
 	if not is_instance_valid(n) or not n.is_inside_tree():
 		return
+	if n is WorldEnvironment and not worlds.has(n):
+		worlds.append(n as WorldEnvironment)
+	if n is DirectionalLight3D and n.name == &"Sun" and in_space(n):
+		_open_space(n as DirectionalLight3D)
 	if Flags.is_on(LIGHT):
 		if n is WorldEnvironment and is_outdoor(n):
 			LightBaseline.apply_environment(n as WorldEnvironment)
@@ -177,7 +232,17 @@ func restyle(n: Node) -> void:
 		if beam and not beams.has(beam):
 			beams.append(beam)
 		look_applied.emit(n)
+	if n is SpotLight3D and n.has_meta(PanelLamps.META):
+		panel_lamps.apply(n as SpotLight3D, Flags.is_on(PANELS) and PanelLamps.wanted())
+	if n is Light3D and Flags.is_on(GLINTS):
+		var glint := LampGlint.apply(n as Light3D)
+		if glint and not glints.has(glint):
+			glints.append(glint)
+	if n.is_in_group(PlumeLook.GROUP) and Flags.is_on(PLUMES) and PlumeLook.apply(n):
+		look_applied.emit(n)
 	if n.is_in_group(ROOM) and n is Node3D:
+		RoomAir.apply(n as Node3D, Flags.is_on(AIR) and RoomAir.wanted())
+		RoomLight.fills(n as Node3D, Flags.is_on(GI) and RoomLight.wants_gi())
 		if Flags.is_on(GI):
 			var gi := RoomLight.apply(n as Node3D)
 			if gi:
@@ -260,6 +325,56 @@ static func is_outdoor(n: Node) -> bool:
 	return false
 
 
+## True in a scene set in open space: under a node in group "gfx_world" (the yard's SpaceSky).
+static func in_space(n: Node) -> bool:
+	var p := n.get_parent()
+	while p:
+		if p.is_in_group(WORLD_GROUP):
+			return true
+		p = p.get_parent()
+	return false
+
+
+## A space scene's sun has come up: its motes and the lens's flare.
+func _open_space(sun: DirectionalLight3D) -> void:
+	space_sun = sun
+	if steady:
+		steady.settle()
+	if lens:
+		lens.sun = sun
+	if not Flags.is_on(DUST) or is_instance_valid(dust):
+		return
+	dust = SpaceDust.new()
+	sun.get_parent().add_child(dust)
+	dust.set_sun(sun.global_basis.z.normalized(), sun.light_color)
+	_fence_dust.call_deferred()
+
+
+## No motes inside the rooms.
+func _fence_dust() -> void:
+	if not is_instance_valid(dust):
+		return
+	var boxes: Array[AABB] = []
+	for room in get_tree().get_nodes_in_group(ROOM):
+		if room is Node3D and room.has_meta(BOX_META):
+			boxes.append((room as Node3D).global_transform * (room.get_meta(BOX_META) as AABB))
+	dust.set_rooms(boxes)
+
+
+## The guard moved a step: hand the renderer its new caps, without walking the whole scene.
+func _on_steady(_step: int) -> void:
+	var core_gfx := get_tree().root.get_node_or_null("Graphics") if is_inside_tree() else null
+	if core_gfx == null:
+		return
+	core_gfx.apply_viewport()
+	for i in range(worlds.size() - 1, -1, -1):
+		if not is_instance_valid(worlds[i]):
+			worlds.remove_at(i)
+		elif worlds[i].is_inside_tree():
+			core_gfx.apply_environment(worlds[i])
+			restyle(worlds[i])
+
+
 func _walk(n: Node) -> void:
 	restyle(n)
 	for c in n.get_children():
@@ -298,8 +413,9 @@ func pending_bakes() -> int:
 	return _bakes.size()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_refresh_beams()
+	_refresh_space(delta)
 	_loading_bakes()
 	if _bakes.is_empty():
 		return
@@ -313,6 +429,45 @@ func _process(_delta: float) -> void:
 			RoomLight.bake(b.gi)
 			_loading_bakes()
 			return
+
+
+## Each frame: panels follow their lamps, glints theirs, and the lens the sun.
+func _refresh_space(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		panel_lamps.update(delta, cam.global_position)
+	for i in range(glints.size() - 1, -1, -1):
+		if not is_instance_valid(glints[i]):
+			glints.remove_at(i)
+		else:
+			LampGlint.refresh(glints[i])
+	_reach_sun(cam)
+	if lens:
+		lens.update(delta, is_instance_valid(space_sun) and space_sun.is_inside_tree())
+
+
+## In a closed room (a "gfx_room" with meta "gfx_closed": no window onto the works) the sun's
+## shadows only reach as far as its doors show: at their full reach they drew the whole yard,
+## stores, dock and ships, several times a frame for someone standing in a corridor.
+const CLOSED_META := "gfx_closed"
+const CLOSED_SUN_REACH := 85.0
+var _sun_reach := 0.0   # its full reach, while shortened
+
+
+func _reach_sun(cam: Camera3D) -> void:
+	if not is_instance_valid(space_sun) or not space_sun.is_inside_tree() or cam == null:
+		return
+	var shut := false
+	for room in get_tree().get_nodes_in_group(ROOM):
+		if room.has_meta(CLOSED_META) and (room.get_meta(BOX_META) as AABB).has_point((room as Node3D).to_local(cam.global_position)):
+			shut = true
+			break
+	if shut and space_sun.directional_shadow_max_distance > CLOSED_SUN_REACH:
+		_sun_reach = space_sun.directional_shadow_max_distance
+		space_sun.directional_shadow_max_distance = CLOSED_SUN_REACH
+	elif not shut and _sun_reach > 0.0:
+		space_sun.directional_shadow_max_distance = _sun_reach
+		_sun_reach = 0.0
 
 
 ## Each beam's colour and brightness from its lamp (night lights come on and dim at dusk).
@@ -344,7 +499,7 @@ func _on_sky_time(hour: float, daylight: float) -> void:
 
 
 func _on_node_added(n: Node) -> void:
-	if n.is_in_group(ROOM) or n.is_in_group("alien_sky"):
+	if n.is_in_group(ROOM) or n.is_in_group("alien_sky") or n.is_in_group(PlumeLook.GROUP):
 		restyle.call_deferred(n)
 		return
 	if n is GeometryInstance3D:
@@ -394,6 +549,24 @@ func _on_flags() -> void:
 			apply_all()
 		for sky in get_tree().get_nodes_in_group("alien_sky"):
 			sky.call("apply")   # the hour again from AlienSky's own numbers, then time_changed
+	if Flags.is_on(LENS) and lens == null:
+		lens = LensPass.new()
+		add_child(lens)
+		lens.sun = space_sun if is_instance_valid(space_sun) else null
+	elif not Flags.is_on(LENS) and lens:
+		lens.queue_free()
+		lens = null
+	if Flags.is_on(STEADY) and steady == null:
+		steady = SteadyFps.new()
+		steady.stepped.connect(_on_steady)
+		add_child(steady)
+	elif not Flags.is_on(STEADY) and steady:
+		steady.reset()
+		steady.queue_free()
+		steady = null
+	if not Flags.is_on(DUST) and is_instance_valid(dust):
+		dust.queue_free()
+		dust = null
 	var torch_on := Flags.is_on(TORCH)
 	if torch_on and torch == null:
 		Keys.register(HelmetTorch.ACTION, "Helmet torch", KEY_L)

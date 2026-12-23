@@ -105,6 +105,7 @@ func _start(of_ship: Node3D, dir: Vector3, with_sound: bool) -> void:
 	_light = OmniLight3D.new()
 	_light.light_color = TINT
 	_light.light_energy = 0.0
+	_light.add_to_group("gfx_glint")
 	_light.omni_range = _size * 4.0
 	add_child(_light)
 	if with_sound:

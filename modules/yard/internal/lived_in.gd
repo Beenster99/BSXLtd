@@ -141,17 +141,17 @@ func _steam(parent: Node3D, at: Vector3) -> void:
 	p.initial_velocity_min = 0.12
 	p.initial_velocity_max = 0.22
 	p.gravity = Vector3(0, 0.05, 0)
-	p.scale_amount_min = 0.06
-	p.scale_amount_max = 0.12
+	p.scale_amount_min = 0.1
+	p.scale_amount_max = 0.18
 	var grow := Curve.new()
 	grow.add_point(Vector2(0, 0.4))
 	grow.add_point(Vector2(1, 2.2))
 	p.scale_amount_curve = grow
 	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.35))
+	fade.set_color(0, Color(1, 1, 1, 0.55))
 	fade.set_color(1, Color(1, 1, 1, 0.0))
 	p.color_ramp = fade
-	p.mesh = _puff()
+	p.mesh = _puff(0.8)
 	parent.add_child(p)
 
 
@@ -212,25 +212,19 @@ func _dust(parent: Node3D, box: AABB) -> void:
 	parent.add_child(p)
 
 
-static var _puff_mesh: QuadMesh
+static var _puffs: Dictionary = {}
+
+const PuffShader := preload("res://modules/yard/internal/shaders/steam.gdshader")
 
 
-## A soft round puff that always faces the camera (steam, dust).
-func _puff() -> QuadMesh:
-	if _puff_mesh == null:
+## A soft puff that always faces the camera: broken up like steam (`wispy`), or a plain mote.
+func _puff(wispy := 0.0) -> QuadMesh:
+	if not _puffs.has(wispy):
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE
-		var mat := StandardMaterial3D.new()
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.vertex_color_use_as_albedo = true
-		var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-		for y in 32:
-			for x in 32:
-				var d := Vector2(x - 15.5, y - 15.5).length() / 15.5
-				img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0) ** 2))
-		mat.albedo_texture = ImageTexture.create_from_image(img)
+		var mat := ShaderMaterial.new()
+		mat.shader = PuffShader
+		mat.set_shader_parameter("wispy", wispy)
 		q.material = mat
-		_puff_mesh = q
-	return _puff_mesh
+		_puffs[wispy] = q
+	return _puffs[wispy]
